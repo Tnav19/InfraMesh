@@ -3,6 +3,24 @@ pub(super) fn router(state: App) -> Router {
     let api = Router::new()
         .route("/auth/register", post(register))
         .route("/auth/login", post(login))
+        .route("/auth/forgot", post(security::forgot))
+        .route("/auth/reset", post(security::reset))
+        .route("/auth/mfa", post(security::complete))
+        .route("/auth/sso", get(oidc::available).post(oidc::start))
+        .route("/auth/sso/exchange", post(oidc::exchange))
+        .route("/users/me/security", get(security::overview))
+        .route("/users/me/password", post(security::change))
+        .route("/users/me/mfa/enroll", post(security::enroll))
+        .route("/users/me/mfa/enable", post(security::enable))
+        .route("/users/me/mfa/disable", post(security::disable))
+        .route(
+            "/users/me/sessions/{session}",
+            axum::routing::delete(security::revoke_session),
+        )
+        .route(
+            "/users/me/sessions",
+            axum::routing::delete(security::revoke_others),
+        )
         .route("/auth/verify", post(verify))
         .route("/auth/resend", post(resend))
         .route("/auth/refresh", post(refresh))

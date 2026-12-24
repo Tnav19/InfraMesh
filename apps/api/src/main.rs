@@ -33,6 +33,8 @@ use tenancy::*;
 
 #[derive(Clone)]
 struct App {
+    vault: inframesh_auth::mfa::Vault,
+    oidc: Option<auth::oidc::Config>,
     db: PgPool,
     key: String,
     web: String,
@@ -104,6 +106,14 @@ async fn main() -> anyhow::Result<()> {
     anyhow::ensure!(key.len() >= 32, "JWT_SECRET needs at least 32 bytes");
     let web = var("FRONTEND_URL")?;
     let secure = web.starts_with("https://");
+    let vault = match var("MFA_ENCRYPTION_KEY") {
+        Ok(value) if !value.is_empty() => inframesh_auth::mfa::Vault::from_config(&value)?,
+        _ if matches!(var("APP_ENV")?.as_str(), "development" | "testing") => {
+            inframesh_auth::mfa::Vault::development(&key)
+        }
+        _ => anyhow::bail!("A dedicated MFA_ENCRYPTION_KEY is required in production"),
+    };
+    let oidc = auth::oidc::Config::load()?;
     anyhow::ensure!(
         secure || matches!(var("APP_ENV").as_deref(), Ok("development" | "testing")),
         "HTTPS required"
@@ -113,6 +123,8 @@ async fn main() -> anyhow::Result<()> {
     finops::start(jobs.clone());
     agents::start(jobs);
     let state = App {
+        vault,
+        oidc,
         db,
         key,
         web,

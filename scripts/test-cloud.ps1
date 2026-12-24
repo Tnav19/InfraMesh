@@ -1,6 +1,7 @@
 # Requires the development Compose build and the Next.js dev server.
 $ErrorActionPreference = "Stop"
 $env:TEST_SIGNING_KEY = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+$env:TEST_IDP_SECRET = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 function Invoke-CloudTest {
     param([scriptblock] $Command)
     & $Command
@@ -22,6 +23,7 @@ try {
     Invoke-CloudTest { Get-Content -Raw tests/agents.sql | docker compose -f compose.test.yaml exec -T db psql -U postgres -v ON_ERROR_STOP=1 }
     Invoke-CloudTest { Get-Content -Raw tests/tenancy.sql | docker compose -f compose.test.yaml exec -T db psql -U postgres -v ON_ERROR_STOP=1 }
     Invoke-CloudTest { bun tests/phase1.mjs }
+    Invoke-CloudTest { bun tests/security.mjs }
     Push-Location apps/web
     try {
         $env:TEST_AWS = "1"
@@ -29,5 +31,5 @@ try {
     } finally { Pop-Location }
 } finally {
     docker compose -f compose.test.yaml down
-    Remove-Item Env:TEST_SIGNING_KEY,Env:TEST_AWS -ErrorAction SilentlyContinue
+    Remove-Item Env:TEST_SIGNING_KEY,Env:TEST_IDP_SECRET,Env:TEST_AWS -ErrorAction SilentlyContinue
 }

@@ -42,15 +42,19 @@ dependencies = [
  "ai",
  "anyhow",
  "axum",
+ "data-encoding",
  "dotenvy",
  "inframesh-auth",
  "inframesh-core",
  "inframesh-database",
  "inframesh-mailer",
+ "jsonwebtoken",
+ "reqwest",
  "serde",
  "serde_json",
  "sqlx",
  "tokio",
+ "url",
  "uuid",
 ]
 
@@ -1055,10 +1059,14 @@ dependencies = [
 name = "inframesh-auth"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "argon2",
+ "data-encoding",
  "jsonwebtoken",
+ "ring",
  "serde",
  "sha2",
+ "subtle",
  "uuid",
 ]
 

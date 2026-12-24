@@ -12,6 +12,14 @@ services:
   inbox:
     image: axllent/mailpit
     ports: ["127.0.0.1:58025:8025"]
+  idp:
+    build: &test-image
+      context: apps/worker
+      target: tests
+    command: python mock_identity.py
+    environment:
+      APP_ENV: testing
+      FIXTURE_SECRET: ${TEST_IDP_SECRET:?set an ephemeral identity secret}
   backend:
     image: rust:1-slim-bookworm
     volumes: ["binary:/build:ro"]
@@ -32,12 +40,16 @@ services:
       FRONTEND_URL: http://localhost:3000
       JWT_SECRET: ${TEST_SIGNING_KEY:?set an ephemeral test key}
       JWT_EXPIRATION_SECONDS: 900
+      OIDC_ISSUER: http://idp:8085
+      OIDC_TOKEN_URL: http://idp:8085/token
+      OIDC_AUTHORIZATION_URL: http://idp:8085/authorize
+      OIDC_JWKS_URL: http://idp:8085/keys
+      OIDC_CLIENT_ID: inframesh-test
+      OIDC_CLIENT_SECRET: ${TEST_IDP_SECRET:?set an ephemeral identity secret}
       ALLOW_LIVE_CLOUDS: "false"
     ports: ["127.0.0.1:58081:8080"]
   worker:
-    build:
-      context: apps/worker
-      target: tests
+    build: *test-image
     depends_on: [backend]
     environment:
       APP_ENV: testing

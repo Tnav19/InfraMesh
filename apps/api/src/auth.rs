@@ -1,4 +1,6 @@
 use super::*;
+pub mod oidc;
+pub mod security;
 #[derive(Deserialize)]
 pub struct Credentials {
     email: String,
@@ -91,7 +93,11 @@ fn issue(a: &App, sub: Uuid, sid: Uuid, refresh: &str) -> Api<Response> {
     let jwt = inframesh_auth::issue(a.key.as_bytes(), a.ttl, sub, sid).map_err(|_| INTERNAL)?;
     Ok(cookies(a, &jwt, refresh))
 }
-pub async fn login(State(a): State<App>, Json(c): Json<Credentials>) -> Api<Response> {
+pub async fn login(
+    State(a): State<App>,
+    h: HeaderMap,
+    Json(c): Json<Credentials>,
+) -> Api<Response> {
     let e = email(&c.email)?;
     limit(&a, &e).await?;
     let bad = Error(401, "Incorrect email or password");
@@ -101,27 +107,37 @@ pub async fn login(State(a): State<App>, Json(c): Json<Credentials>) -> Api<Resp
             .fetch_optional(&a.db)
             .await?
             .ok_or(Error(401, "Incorrect email or password"))?;
-    if !tokio::task::spawn_blocking(move || inframesh_auth::verify_password(&c.password, &hash))
+    let checked = hash.clone();
+    if !tokio::task::spawn_blocking(move || inframesh_auth::verify_password(&c.password, &checked))
         .await
         .map_err(|_| INTERNAL)?
     {
+        sqlx::query("INSERT INTO account_activity(user_id,event) VALUES($1,'Incorrect password')")
+            .bind(id)
+            .execute(&a.db)
+            .await?;
         return Err(bad);
     }
     if !verified {
         return Err(Error(403, "Verify your email before signing in"));
     }
-    let code = token();
-    let sid=sqlx::query_scalar("INSERT INTO sessions(user_id,refresh_hash,expires) VALUES($1,$2,now()+interval '7 days') RETURNING id").bind(id).bind(digest(&code)).fetch_one(&a.db).await?;
-    issue(&a, id, sid, &code)
+    let mut tx = a.db.begin().await?;
+    sqlx::query("SELECT id FROM users WHERE id=$1 AND password_hash=$2 AND verified FOR UPDATE")
+        .bind(id)
+        .bind(hash)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(AUTH)?;
+    security::begin_login(&a, &h, tx, id, "password").await
 }
 pub async fn refresh(State(a): State<App>, h: HeaderMap) -> Api<Response> {
     let code = token();
-    let (id,sid)=sqlx::query_as("UPDATE sessions SET refresh_hash=$1 WHERE refresh_hash=$2 AND expires>now() RETURNING user_id,id").bind(digest(&code)).bind(digest(cookie(&h,"im_refresh")?)).fetch_optional(&a.db).await?.ok_or(AUTH)?;
+    let (id,sid)=sqlx::query_as("UPDATE sessions SET refresh_hash=$1,last_used=now() WHERE refresh_hash=$2 AND expires>now() RETURNING user_id,id").bind(digest(&code)).bind(digest(cookie(&h,"im_refresh")?)).fetch_optional(&a.db).await?.ok_or(AUTH)?;
     issue(&a, id, sid, &code)
 }
 pub async fn logout(State(a): State<App>, h: HeaderMap) -> Api<Response> {
     if let Ok(s) = cookie(&h, "im_refresh") {
-        sqlx::query("DELETE FROM sessions WHERE refresh_hash=$1")
+        sqlx::query("WITH removed AS (DELETE FROM sessions WHERE refresh_hash=$1 RETURNING user_id) INSERT INTO account_activity(user_id,event) SELECT user_id,'Signed out' FROM removed")
             .bind(digest(s))
             .execute(&a.db)
             .await?;

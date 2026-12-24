@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,6 +7,10 @@ import { Card } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { fields } from "@/lib/forms";
 type Props = {
+  reset: string;
+  setReset: (value: string) => void;
+  challenge: string;
+  setChallenge: (value: string) => void;
   brand: ReactNode;
   status: ReactNode;
   busy: boolean;
@@ -18,6 +22,10 @@ type Props = {
   onAuthenticated: () => Promise<void>;
 };
 export function SignIn({
+  reset,
+  setReset,
+  challenge,
+  setChallenge,
   brand,
   status,
   busy,
@@ -30,6 +38,13 @@ export function SignIn({
 }: Props) {
   const [register, signup] = useState(false);
   const [email, address] = useState("");
+  const [forgot, setForgot] = useState(false);
+  const [sso, setSso] = useState(false);
+  useEffect(() => {
+    api<{ enabled: boolean }>("auth/sso")
+      .then((r) => setSso(r.enabled))
+      .catch(() => setSso(false));
+  }, []);
 
   return (
     <div className="grid min-h-dvh place-items-center bg-radial-[at_20%_10%] from-indigo-100 via-slate-50 to-indigo-50 p-4">
@@ -37,6 +52,92 @@ export function SignIn({
         {brand}
         {busy ? (
           <p className="text-sm leading-relaxed text-slate-600">Connecting…</p>
+        ) : challenge || forgot || reset ? (
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              const body = fields(e);
+              run(async () => {
+                if (challenge) {
+                  await api("auth/mfa", "POST", { ...body, challenge });
+                  setChallenge("");
+                  await onAuthenticated();
+                } else if (reset) {
+                  await api("auth/reset", "POST", { ...body, token: reset });
+                  setReset("");
+                  tell("Password updated. Sign in again.");
+                } else {
+                  await api("auth/forgot", "POST", body);
+                  setForgot(false);
+                  tell(
+                    "If your email is verified, a reset link will arrive shortly. It expires in 15 minutes.",
+                  );
+                }
+              });
+            }}
+          >
+            <h1 className="text-2xl font-semibold">
+              {challenge
+                ? "Verify your sign-in"
+                : reset
+                  ? "Choose a new password"
+                  : "Reset your password"}
+            </h1>
+            {challenge ? (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  Enter your six-digit authenticator code or a single-use
+                  recovery code. This request expires after five minutes or five
+                  attempts.
+                </p>
+                <Input
+                  name="code"
+                  aria-label="Verification code"
+                  autoComplete="one-time-code"
+                  required
+                />
+              </>
+            ) : reset ? (
+              <Input
+                name="password"
+                type="password"
+                aria-label="New password"
+                placeholder="New password (10+ characters)"
+                autoComplete="new-password"
+                minLength={10}
+                maxLength={256}
+                required
+              />
+            ) : (
+              <Input
+                name="email"
+                type="email"
+                aria-label="Recovery email"
+                placeholder="Work email"
+                defaultValue={email}
+                required
+              />
+            )}
+            <Button type="submit">
+              {challenge
+                ? "Verify sign-in"
+                : reset
+                  ? "Save new password"
+                  : "Send reset link"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setChallenge("");
+                setForgot(false);
+                setReset("");
+                tell("");
+              }}
+            >
+              Back to sign in
+            </Button>
+          </form>
         ) : verify ? (
           <>
             <h1 className="mr-auto text-2xl font-semibold tracking-tight sm:text-[28px]">
@@ -77,11 +178,15 @@ export function SignIn({
               onSubmit={(e) => {
                 const body = fields(e);
                 run(async () => {
-                  await api(
+                  const result = await api<{ challenge?: string }>(
                     register ? "auth/register" : "auth/login",
                     "POST",
                     body,
                   );
+                  if (result.challenge) {
+                    setChallenge(result.challenge);
+                    return;
+                  }
                   if (register) {
                     signup(false);
                     tell(
@@ -128,6 +233,33 @@ export function SignIn({
                 <ArrowRight size={17} />
               </Button>
             </form>
+            {!register && (
+              <Button
+                variant="link"
+                onClick={() => {
+                  setForgot(true);
+                  tell("");
+                }}
+              >
+                Forgot password?
+              </Button>
+            )}
+            {!register && sso && (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  run(async () => {
+                    const result = await api<{ url: string }>(
+                      "auth/sso",
+                      "POST",
+                    );
+                    location.assign(result.url);
+                  })
+                }
+              >
+                Continue with single sign-on
+              </Button>
+            )}
             <Button
               variant="ghost"
               className="cursor-pointer text-primary hover:bg-indigo-50 hover:text-indigo-800"

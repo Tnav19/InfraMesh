@@ -1,6 +1,7 @@
 //! Password and session primitives. The caller owns HTTP cookies and session revocation.
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier, password_hash::SaltString};
 use jsonwebtoken::{DecodingKey, EncodingKey, Header, Validation, decode, encode};
+pub mod mfa;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;

@@ -188,8 +188,16 @@ with psycopg.connect(os.environ["DATABASE_URL"],row_factory=dict_row) as db:
   tab.once("dialog", (d) => d.accept("Browser test"));
   await click("Delete organization");
   await tab.getByPlaceholder("Organization name").waitFor();
+  await click("Account security");
+  await tab.getByText("This device",{exact:true}).waitFor();
+  await tab.getByRole("button",{name:"Set up MFA"}).waitFor();
+  await tab.getByText("Recent security activity").waitFor();
   await click("Sign out");
   await tab.getByText("Welcome back").waitFor();
+  await click("Forgot password?");
+  await tab.getByLabel("Recovery email").fill(email);
+  await click("Send reset link");
+  await tab.getByText("If your email is verified",{exact:false}).waitFor();
   console.log(
     "Browser signup, email verification, login, organization, project persistence and logout passed",
   );

@@ -133,6 +133,11 @@ export function Queue({ props, admin }: { props: Props; admin: boolean }) {
                   </TableCell>
                   <TableCell className="px-3 py-3 whitespace-normal break-words">
                     {e.tool}
+                    {e.target && (
+                      <code className="mt-1 block break-all text-xs text-muted-foreground">
+                        {e.target}
+                      </code>
+                    )}
                   </TableCell>
                   <TableCell className="px-3 py-3 whitespace-normal break-words">
                     {e.event}

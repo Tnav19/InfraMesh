@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 
 import { SignIn } from "../auth/SignIn";
+import { Security } from "../auth/Security";
+import { ShieldCheck } from "lucide-react";
 import CloudWorkspace from "../cloud/CloudWorkspace";
 import FinOps from "../finops/FinOps";
 import Assistant from "../assistant/Assistant";
@@ -60,24 +62,48 @@ export default function Page() {
     [edit, select] = useState<Project>(),
     [menu, toggle] = useState(false),
     [invite, join] = useState(""),
+    [reset, setReset] = useState(""),
+    [challenge, setChallenge] = useState(""),
     [verify, code] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(location.hash.slice(1));
     if (params.has("invite"))
       localStorage.setItem("invitation", params.get("invite")!);
     const v = params.get("verify");
+    const recovery = params.get("reset");
+    const query = new URLSearchParams(location.search);
+    const callback =
+      query.has("state") && (query.has("code") || query.has("error"));
     let active = true;
     Promise.resolve().then(async () => {
       if (!active) return;
-      if (location.hash)
+      if (location.hash || callback)
         history.replaceState(history.state, "", location.pathname);
       join(localStorage.getItem("invitation") || "");
+      if (recovery) {
+        setReset(recovery);
+        wait(false);
+        return;
+      }
       if (v) {
         code(v);
         wait(false);
         return;
       }
       try {
+        if (callback) {
+          if (query.has("error"))
+            throw new Error("Single sign-on was cancelled or denied.");
+          const response = await api<{ challenge?: string }>(
+            "auth/sso/exchange",
+            "POST",
+            { state: query.get("state"), code: query.get("code") },
+          );
+          if (response.challenge) {
+            setChallenge(response.challenge);
+            return;
+          }
+        }
         const result = await workspace(localStorage.getItem("org") || "");
         if (active) set(result);
       } catch (e) {
@@ -154,6 +180,10 @@ export default function Page() {
         status={status}
         busy={busy}
         verify={verify}
+        reset={reset}
+        setReset={setReset}
+        challenge={challenge}
+        setChallenge={setChallenge}
         code={code}
         invite={invite}
         run={run}
@@ -248,6 +278,17 @@ export default function Page() {
               </Button>
             );
           })}
+        <Button
+          variant="ghost"
+          className={cn(
+            "h-10 w-full justify-start gap-3 px-3 font-normal text-white hover:bg-white/10 hover:text-white",
+            view === 9 && "bg-indigo-600",
+          )}
+          onClick={() => navigate(9)}
+        >
+          <ShieldCheck size={17} />
+          Account security
+        </Button>
         <footer className="mt-auto flex items-center gap-3 px-3 pt-7 pb-3 text-sm text-slate-100 [&_span]:text-slate-400">
           <b className="grid size-9 place-items-center rounded-full bg-indigo-100 text-indigo-700">
             {data.me.name[0]}
@@ -338,7 +379,17 @@ export default function Page() {
               </section>
             </Card>
           )}
-          {!org ? (
+          {view === 9 ? (
+            <Security
+              key={data.me.id}
+              email={data.me.email}
+              signedOut={() => {
+                set(undefined);
+                navigate(0);
+                tell("Password updated. Sign in again.");
+              }}
+            />
+          ) : !org ? (
             <Card className="panel min-w-0 gap-4 overflow-x-auto rounded-2xl border border-border bg-white p-4 shadow-xs ring-0 sm:p-6">
               <h1 className="mr-auto text-2xl font-semibold tracking-tight sm:text-[28px]">
                 Create your first organization

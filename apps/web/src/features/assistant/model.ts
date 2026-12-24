@@ -57,6 +57,7 @@ export type Review = {
   expires_at: string;
 };
 export type Event = {
+  target?: string;
   id: number;
   event: string;
   name?: string;

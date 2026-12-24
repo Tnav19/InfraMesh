@@ -13,6 +13,7 @@ pub fn valid_recipient(address: &str) -> bool {
 pub enum LinkKind {
     Verify,
     Invite,
+    Reset,
 }
 pub async fn enqueue(
     tx: &mut Transaction<'_, Postgres>,
@@ -24,6 +25,7 @@ pub async fn enqueue(
     let (kind, subject) = match kind {
         LinkKind::Verify => ("verify", "Welcome to InfraMesh. Verify your email"),
         LinkKind::Invite => ("invite", "Join an InfraMesh organization"),
+        LinkKind::Reset => ("reset", "Reset your InfraMesh password within 15 minutes"),
     };
     let body = format!(
         "{subject}\n\n{}/#{}={}\n\nIf you did not expect this email, ignore it.",

@@ -10,3 +10,7 @@ jsonwebtoken = { version = "9", default-features = false }
 serde.workspace = true
 sha2 = "0.10"
 uuid.workspace = true
+ring = "0.17"
+data-encoding = "2"
+subtle = "2"
+anyhow.workspace = true
