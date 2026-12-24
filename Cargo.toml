@@ -1,0 +1,31 @@
+[workspace]
+resolver = "3"
+members = [
+    "apps/api",
+    "crates/ai",
+    "crates/auth",
+    "crates/core",
+    "crates/database",
+    "crates/mailer",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "json", "tls-rustls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+inframesh-core = { path = "crates/core" }
+inframesh-database = { path = "crates/database" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

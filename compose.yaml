@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: inframesh-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: inframesh
+      POSTGRES_PASSWORD: inframesh_dev
+      POSTGRES_DB: inframesh
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    profiles: [extras]
+    image: redis:7-alpine
+    container_name: inframesh-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+
+  mailpit:
+    image: axllent/mailpit
+    container_name: inframesh-mailpit
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+  jaeger:
+    profiles: [extras]
+    image: jaegertracing/all-in-one:1.76.0
+    container_name: inframesh-jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+
+volumes:
+  postgres_data:
+  redis_data:

@@ -1,0 +1,40 @@
+services:
+  api:
+    image: rust:1-slim-bookworm
+    working_dir: /workspace
+    command: cargo run --locked -p api
+    volumes:
+      - .:/workspace:ro
+      - api_target:/workspace/target
+      - api_registry:/usr/local/cargo/registry
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://inframesh:inframesh_dev@postgres:5432/inframesh
+      SMTP_HOST: mailpit
+      APP_HOST: 0.0.0.0
+      ALLOW_LIVE_CLOUDS: ${ALLOW_LIVE_CLOUDS:-false}
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_BUILD_JOBS: 3
+    ports:
+      - "127.0.0.1:58080:8080"
+    depends_on: [postgres, mailpit]
+  aws-worker:
+    build: apps/worker
+    volumes:
+      - ${INFRAMESH_IDENTITIES:-cloud_identities}:/run/inframesh:ro
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      DATABASE_URL: postgres://inframesh:inframesh_dev@postgres:5432/inframesh
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      SYNC_CONCURRENCY: ${SYNC_CONCURRENCY:-3}
+      APP_ENV: ${APP_ENV:-development}
+      ALLOW_LIVE_CLOUDS: ${ALLOW_LIVE_CLOUDS:-false}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+      AWS_EC2_METADATA_DISABLED: "true"
+volumes:
+  cloud_identities:
+  api_target:
+  api_registry:

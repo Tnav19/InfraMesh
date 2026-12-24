@@ -1,0 +1,50 @@
+name: inframesh-tests
+services:
+  db:
+    image: postgres:17-alpine
+    tmpfs: [/var/lib/postgresql/data]
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 25
+  inbox:
+    image: axllent/mailpit
+    ports: ["127.0.0.1:58025:8025"]
+  backend:
+    image: rust:1-slim-bookworm
+    volumes: ["binary:/build:ro"]
+    command: /build/debug/api
+    depends_on:
+      db: {condition: service_healthy}
+      inbox: {condition: service_started}
+    environment:
+      APP_ENV: testing
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8080
+      DATABASE_URL: postgres://postgres@db/postgres
+      DATABASE_MAX_CONNECTIONS: 10
+      SMTP_HOST: inbox
+      SMTP_PORT: 1025
+      SMTP_FROM: test@example.com
+      SMTP_TLS: "false"
+      FRONTEND_URL: http://localhost:3000
+      JWT_SECRET: ${TEST_SIGNING_KEY:?set an ephemeral test key}
+      JWT_EXPIRATION_SECONDS: 900
+      ALLOW_LIVE_CLOUDS: "false"
+    ports: ["127.0.0.1:58081:8080"]
+  worker:
+    build:
+      context: apps/worker
+      target: tests
+    depends_on: [backend]
+    environment:
+      APP_ENV: testing
+      DATABASE_URL: postgres://postgres@db/postgres
+      AWS_EC2_METADATA_DISABLED: "true"
+      ALLOW_LIVE_CLOUDS: "false"
+volumes:
+  binary:
+    external: true
+    name: inframesh_api_target

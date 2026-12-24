@@ -1,0 +1,20 @@
+[package]
+name = "api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ai = { path = "../../crates/ai" }
+inframesh-auth = { path = "../../crates/auth" }
+inframesh-core.workspace = true
+inframesh-database.workspace = true
+inframesh-mailer = { path = "../../crates/mailer" }
+anyhow.workspace = true
+axum = "0.8"
+dotenvy = "0.15"
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["net"] }
+uuid.workspace = true

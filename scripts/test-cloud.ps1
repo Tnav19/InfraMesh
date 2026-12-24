@@ -1,0 +1,33 @@
+# Requires the development Compose build and the Next.js dev server.
+$ErrorActionPreference = "Stop"
+$env:TEST_SIGNING_KEY = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+function Invoke-CloudTest {
+    param([scriptblock] $Command)
+    & $Command
+    if ($LASTEXITCODE -ne 0) { throw "Test command failed with code $LASTEXITCODE" }
+}
+try {
+    Invoke-CloudTest { docker compose -f compose.test.yaml up -d --build }
+    $ready = $false
+    foreach ($attempt in 1..45) {
+        try {
+            $health = Invoke-RestMethod 'http://127.0.0.1:58081/health' -TimeoutSec 2
+            if ($health.status -eq "healthy") { $ready = $true; break }
+        } catch { Start-Sleep -Seconds 1 }
+    }
+    if (!$ready) { throw "Testing API did not start" }
+    Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_providers.py }
+    Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_sync.py }
+    Invoke-CloudTest { Get-Content -Raw tests/finops.sql | docker compose -f compose.test.yaml exec -T db psql -U postgres -v ON_ERROR_STOP=1 }
+    Invoke-CloudTest { Get-Content -Raw tests/agents.sql | docker compose -f compose.test.yaml exec -T db psql -U postgres -v ON_ERROR_STOP=1 }
+    Invoke-CloudTest { Get-Content -Raw tests/tenancy.sql | docker compose -f compose.test.yaml exec -T db psql -U postgres -v ON_ERROR_STOP=1 }
+    Invoke-CloudTest { bun tests/phase1.mjs }
+    Push-Location apps/web
+    try {
+        $env:TEST_AWS = "1"
+        Invoke-CloudTest { node tests/workspace.mjs }
+    } finally { Pop-Location }
+} finally {
+    docker compose -f compose.test.yaml down
+    Remove-Item Env:TEST_SIGNING_KEY,Env:TEST_AWS -ErrorAction SilentlyContinue
+}

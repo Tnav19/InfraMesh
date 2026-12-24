@@ -1,0 +1,26 @@
+@import "tailwindcss" source(none);
+@source "./";
+@source "../features";
+@source "../components";
+
+@theme {
+  --font-sans: "Inter", "Segoe UI", Arial, sans-serif;
+  --color-background: #f6f7fb;
+  --color-foreground: #1b2237;
+  --color-card: #fff;
+  --color-card-foreground: #1b2237;
+  --color-popover: #fff;
+  --color-popover-foreground: #1b2237;
+  --color-primary: #5c4ad3;
+  --color-primary-foreground: #fff;
+  --color-muted: #f1f3f9;
+  --color-muted-foreground: #58657d;
+  --color-secondary: #eeebff;
+  --color-secondary-foreground: #4838af;
+  --color-accent: #eeebff;
+  --color-accent-foreground: #4935bf;
+  --color-border: #e1e5ee;
+  --color-input: #d4dae7;
+  --color-ring: #7364e8;
+  --color-destructive: #be123c;
+}

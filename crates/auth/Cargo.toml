@@ -1,0 +1,12 @@
+[package]
+name = "inframesh-auth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+argon2 = "0.5"
+jsonwebtoken = { version = "9", default-features = false }
+serde.workspace = true
+sha2 = "0.10"
+uuid.workspace = true

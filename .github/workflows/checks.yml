@@ -1,0 +1,37 @@
+name: InfraMesh checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  mock-workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ALLOW_LIVE_CLOUDS: "false"
+      AI_PROVIDER: mock
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate dashboard
+        working-directory: apps/web
+        run: |
+          bun install --frozen-lockfile
+          bunx tsc --noEmit
+          bun run lint
+      - name: Build API and test permissions and mock planning
+        env:
+          COMPOSE_PROJECT_NAME: inframesh
+        run: |
+          cp .env.example .env
+          docker compose -f compose.yaml -f compose.api.yaml run --rm --no-deps api cargo build --locked --workspace
+          docker compose -f compose.yaml -f compose.api.yaml run --rm --no-deps api cargo test --locked --workspace
+      - name: Run isolated PostgreSQL and Chrome integration tests
+        run: |
+          (cd apps/web && exec bun run dev --hostname 127.0.0.1) > "$RUNNER_TEMP/next.log" 2>&1 &
+          web=$!
+          trap 'kill "$web" || true' EXIT
+          curl --fail --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:3000/ -o /dev/null
+          pwsh -NoProfile -File scripts/test-cloud.ps1
