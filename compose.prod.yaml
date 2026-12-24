@@ -1,0 +1,65 @@
+# Production reference topology using standalone images.
+# Supply all secrets via your orchestrator or a protected env file outside Git.
+name: inframesh-prod
+services:
+  api:
+    image: ${API_IMAGE:?set pinned API image URI}
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      APP_HOST: 0.0.0.0
+      APP_PORT: 8080
+      FRONTEND_URL: ${FRONTEND_URL:?set https:// origin}
+      DATABASE_URL: ${MIGRATION_DATABASE_URL:?set migration owner DB URL}
+      API_DATABASE_URL: ${API_DATABASE_URL:?set inframesh_api_login DB URL}
+      JOBS_DATABASE_URL: ${JOBS_DATABASE_URL:?set inframesh_jobs_login DB URL}
+      DATABASE_MAX_CONNECTIONS: ${DATABASE_MAX_CONNECTIONS:-20}
+      JWT_SECRET: ${JWT_SECRET:?set 32+ byte secret}
+      JWT_EXPIRATION_SECONDS: ${JWT_EXPIRATION_SECONDS:-900}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?set 64 lowercase hex digits}
+      METRICS_TOKEN: ${METRICS_TOKEN:?set metrics bearer token}
+      SMTP_HOST: ${SMTP_HOST:?set SMTP host}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_TLS: "true"
+      SMTP_USER: ${SMTP_USER:?set SMTP user}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?set SMTP password}
+      SMTP_FROM: ${SMTP_FROM:?set verified sender}
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AI_MODEL: ${AI_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ALLOW_LIVE_CLOUDS: ${ALLOW_LIVE_CLOUDS:-false}
+    healthcheck:
+      test: ["CMD-SHELL", "grep -q ':1F90' /proc/net/tcp || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  worker:
+    image: ${WORKER_IMAGE:?set pinned worker image URI}
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      DATABASE_URL: ${WORKER_DATABASE_URL:?set inframesh_sync_login DB URL}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      SYNC_CONCURRENCY: ${SYNC_CONCURRENCY:-3}
+      ALLOW_LIVE_CLOUDS: ${ALLOW_LIVE_CLOUDS:-false}
+    volumes:
+      - ${INFRAMESH_IDENTITIES:?set host identities dir outside repo}:/run/inframesh:ro
+    depends_on:
+      api:
+        condition: service_healthy
+
+  web:
+    image: ${WEB_IMAGE:?set pinned web image URI}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      API_ORIGIN: http://api:8080
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"

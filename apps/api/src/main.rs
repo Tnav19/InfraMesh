@@ -20,6 +20,7 @@ mod cloud;
 mod directory;
 mod finops;
 mod memberships;
+mod observability;
 mod organizations;
 mod projects;
 mod routes;
@@ -36,6 +37,8 @@ struct App {
     vault: inframesh_auth::mfa::Vault,
     oidc: Option<auth::oidc::Config>,
     db: PgPool,
+    jobs: PgPool,
+    metrics: observability::Metrics,
     key: String,
     web: String,
     secure: bool,
@@ -125,11 +128,13 @@ async fn main() -> anyhow::Result<()> {
     mail::start(jobs.clone())?;
     finops::start(jobs.clone());
     auth::security::start_cleanup(jobs.clone());
-    agents::start(jobs);
+    agents::start(jobs.clone());
     let state = App {
         vault,
         oidc,
         db,
+        jobs,
+        metrics: observability::Metrics::default(),
         key,
         web,
         secure,

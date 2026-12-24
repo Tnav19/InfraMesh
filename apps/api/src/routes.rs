@@ -79,11 +79,19 @@ pub(super) fn router(state: App) -> Router {
             get(project).patch(edit_project).delete(delete_project),
         )
         .layer(middleware::from_fn(guard))
-        .with_state(state);
+        .with_state(state.clone());
+    let metrics = state.metrics.clone();
     Router::new()
         .route(
             "/health",
             get(|| async { Json(json!({"status":"healthy","service":"inframesh-api"})) }),
         )
+        .route("/ready", get(observability::ready))
+        .route("/metrics", get(observability::metrics))
+        .with_state(state)
         .nest("/api/v1", api)
+        .layer(middleware::from_fn_with_state(
+            metrics,
+            observability::track,
+        ))
 }
