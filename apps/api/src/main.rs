@@ -95,8 +95,11 @@ async fn guard(req: Request, next: Next) -> Response {
         return DENIED.into_response();
     }
     let mut res = next.run(req).await;
-    res.headers_mut()
-        .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    let headers = res.headers_mut();
+    headers.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, "nosniff".parse().unwrap());
+    headers.insert(header::X_FRAME_OPTIONS, "DENY".parse().unwrap());
+    headers.insert(header::REFERRER_POLICY, "no-referrer".parse().unwrap());
     res
 }
 #[tokio::main]
@@ -121,6 +124,7 @@ async fn main() -> anyhow::Result<()> {
     let inframesh_database::Pools { api: db, jobs } = inframesh_database::connect().await?;
     mail::start(jobs.clone())?;
     finops::start(jobs.clone());
+    auth::security::start_cleanup(jobs.clone());
     agents::start(jobs);
     let state = App {
         vault,

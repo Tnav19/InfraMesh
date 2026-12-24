@@ -6,7 +6,8 @@ A Next.js dashboard calls a modular Axum API. PostgreSQL holds identities, tenan
 
 | Feature | Dashboard in [features](../apps/web/src/features) | API in [src](../apps/api/src) | Data or other implementation |
 | --- | --- | --- | --- |
-| Session and verification | auth/SignIn.tsx, [HTTP client](../apps/web/src/lib/api.ts) | auth.rs, mailer crate | 0001 |
+| Session and verification | auth/SignIn.tsx, [HTTP client](../apps/web/src/lib/api.ts) | auth.rs, mailer crate | 0001, 0009 |
+| Account security, MFA and SSO | auth/Security.tsx, auth/SignIn.tsx | auth/security.rs, auth/oidc.rs | [TOTP vault](../crates/auth/src/mfa.rs), 0008, 0009 |
 | Tenant switcher | workspace/model.ts | organizations.rs, tenancy.rs | 0001, 0007 |
 | Members and invitations | workspace/Team.tsx | memberships.rs | 0001, 0007 |
 | Project management | workspace/Projects.tsx | projects.rs | 0001, 0003 |
@@ -14,7 +15,7 @@ A Next.js dashboard calls a modular Axum API. PostgreSQL holds identities, tenan
 | Cloud onboarding and discovery | cloud/CloudWorkspace.tsx, ConnectionForm.tsx and model.ts | cloud/connections.rs, cloud/inventory.rs | [provider adapters](../apps/worker/providers), 0002–0006 |
 | Billing, allocation and reports | finops/FinOps.tsx, Breakdown.tsx, model.ts | finops.rs, mailer crate | 0003, 0004 |
 | AI tool selection and chat | assistant/Assistant.tsx and model.ts | agents.rs | [Rig planner](../crates/ai/src/lib.rs), 0006 |
-| Draft, review, execution and audit | assistant/Draft.tsx and Queue.tsx | agents/changes.rs | 0006 |
+| Draft, review, execution and audit | assistant/Draft.tsx and Queue.tsx | agents/changes.rs | 0006, 0008 triggers |
 
 [main.rs](../apps/api/src/main.rs) starts the API and job loops. [routes.rs](../apps/api/src/routes.rs) wires the HTTP endpoints. The [Next.js route](../apps/web/src/app/page.tsx) renders the workspace. [Next rewrites](../apps/web/next.config.ts) proxy requests. Shared shadcn/ui primitives live in `apps/web/src/components/ui` and Tailwind scans the app, components and features. `/demo` is a standalone sample.
 
@@ -25,7 +26,7 @@ The [Compose](../compose.api.yaml) service named `aws-worker` runs Python for al
 | Package | Owns |
 | --- | --- |
 | [api](../apps/api/src/main.rs) | HTTP transport, cookies, authorization checks, feature queries and application orchestration |
-| [inframesh-auth](../crates/auth/src/lib.rs) | Argon2 password hashes, one-time token primitives and signed session claims |
+| [inframesh-auth](../crates/auth/src/lib.rs) | Argon2 password hashes, one-time token primitives, signed session claims and encrypted TOTP MFA ([mfa.rs](../crates/auth/src/mfa.rs)) |
 | [inframesh-database](../crates/database/src/lib.rs) | Migrations, environment isolation, API and job pools, transaction-local tenant context and membership locking |
 | [inframesh-mailer](../crates/mailer/src/lib.rs) | Recipient validation, transactional email enqueueing, leased SMTP delivery and retries |
 | [inframesh-core](../crates/core/src/lib.rs) | Named permissions, role assignment and finance rules |
@@ -61,9 +62,9 @@ Keep databases and secrets separate by environment. For a rollout back up the da
 - The overview requests counts and the first 50 projects. Team and project pages use `/orgs/{id}/directory?section=team|projects&offset=0` with stable ordering. Invitations follow the team offset. Existing list endpoints remain available. The organization switcher, budget pickers and legacy lists can still load complete collections.
 - The FinOps dashboard requests `/finops?summary=true` for the last 30 complete UTC days grouped by provider, account, day, service and project. The original endpoint retains detailed billing rows. Tag diagnostics cover all retained charges. Inventory and billing still expand JSON snapshots. Use query plans and response sizes to decide when to move to indexed fact tables.
 - [Sync](../apps/worker/sync.py) uses one database connection per thread. `SYNC_CONCURRENCY` defaults to 3, bounded to 1–16 per process. A short advisory lock serializes claims across replicas. Only one unexpired sync lease per organization is eligible at once. Least recently attempted tenants go first. Provider calls happen outside the claim transaction. Lease tokens fence stale writes.
-- Each API replica uses up to `DATABASE_MAX_CONNECTIONS` request connections and three job connections. Allow extra capacity for startup and operations. FinOps scheduling uses an advisory lock. Mail claims use a five-minute lease and release the database connection before SMTP. Delivery is at least once. A crash between delivery and acknowledgement can cause duplicates.
+- Each API replica uses up to `DATABASE_MAX_CONNECTIONS` request connections and three job connections. Allow extra capacity for startup and operations. FinOps scheduling uses an advisory lock. Mail claims use a five-minute lease and release the database connection before SMTP. Delivery is at least once (a crash between delivery and acknowledgement can cause duplicates), with backoff capped at 60 minutes and permanent failure recorded in `failed_at` after 10 attempts. `cleanup_expired_auth()` runs every 15 minutes via `inframesh_jobs` to prune expired `oidc_flows`, `login_challenges`, `auth_limits` and `sessions` rows.
 - Before setting capacity targets, test representative tenant sizes, mixed read/write traffic, queue age, pool waits and p95 latency with and without a dominant tenant. Functional concurrency tests do not establish production throughput.
 
 ## Change checklist
 
-Run the [root checks](../README.md#checks). [CI](../.github/workflows/checks.yml) builds the mounted test binary and runs the mock stack. Add tests for two organizations with overlapping names, membership changes and substituted IDs. Test both return values and side effects. Extend [RLS tests](../tests/tenancy.sql) for each new relation or view, [API scenarios](../tests/phase1.mjs) for permissions, [worker tests](../apps/worker/tests/test_providers.py) for scheduling, and [browser flows](../apps/web/tests/workspace.mjs) for user-visible changes.
+Run the [root checks](../README.md#checks). [CI](../.github/workflows/checks.yml) builds the mounted test binary and runs the mock stack. Add tests for two organizations with overlapping names, membership changes and substituted IDs. Test both return values and side effects. Extend [RLS tests](../tests/tenancy.sql) for each new relation or view, [API scenarios](../tests/phase1.mjs) for permissions, [security scenarios](../tests/security.mjs) for auth/MFA/SSO/audit triggers, [worker tests](../apps/worker/tests/test_providers.py) for scheduling, and [browser flows](../apps/web/tests/workspace.mjs) for user-visible changes.

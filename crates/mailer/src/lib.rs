@@ -72,21 +72,23 @@ pub fn start(db: PgPool) -> anyhow::Result<()> {
     });
     Ok(())
 }
+const MAX_ATTEMPTS: i32 = 10;
+
 async fn deliver(
     db: &PgPool,
     smtp: &AsyncSmtpTransport<Tokio1Executor>,
     from: &lettre::message::Mailbox,
 ) -> anyhow::Result<bool> {
     // Finish claiming the lease before connecting to SMTP.
-    let row: Option<(i64, Uuid, String, String, String)> = sqlx::query_as(
+    let row: Option<(i64, Uuid, String, String, String, i32)> = sqlx::query_as(
         "UPDATE mail_queue SET lease=gen_random_uuid(), due=now()+interval '5 minutes'
-         WHERE id=(SELECT id FROM mail_queue WHERE due<=now()
+         WHERE id=(SELECT id FROM mail_queue WHERE failed_at IS NULL AND due<=now()
                    ORDER BY due,id LIMIT 1 FOR UPDATE SKIP LOCKED)
-         RETURNING id,lease,recipient,subject,body",
+         RETURNING id,lease,recipient,subject,body,attempts",
     )
     .fetch_optional(db)
     .await?;
-    let Some((id, lease, to, subject, body)) = row else {
+    let Some((id, lease, to, subject, body, attempts)) = row else {
         return Ok(false);
     };
     let msg = Message::builder()
@@ -94,14 +96,44 @@ async fn deliver(
         .to(to.parse()?)
         .subject(subject)
         .body(body)?;
-    let sent = smtp.send(msg).await.is_ok();
-    let finish = if sent {
-        "DELETE FROM mail_queue WHERE id=$1 AND lease=$2"
-    } else {
-        eprintln!("SMTP delivery failed for message {id}");
-        "UPDATE mail_queue SET attempts=attempts+1, lease=NULL, due=now()+interval '1 minute'
-         WHERE id=$1 AND lease=$2"
-    };
-    sqlx::query(finish).bind(id).bind(lease).execute(db).await?;
+    match smtp.send(msg).await {
+        Ok(_) => {
+            sqlx::query("DELETE FROM mail_queue WHERE id=$1 AND lease=$2")
+                .bind(id)
+                .bind(lease)
+                .execute(db)
+                .await?;
+        }
+        Err(_) => {
+            let next_attempts = attempts + 1;
+            let error = "SMTP delivery failed";
+            if next_attempts >= MAX_ATTEMPTS {
+                eprintln!("Mail message {id} moved to failed state after {next_attempts} attempts");
+                sqlx::query(
+                    "UPDATE mail_queue SET attempts=$3, lease=NULL, failed_at=now(), last_error=$4
+                     WHERE id=$1 AND lease=$2",
+                )
+                .bind(id)
+                .bind(lease)
+                .bind(next_attempts)
+                .bind(error)
+                .execute(db)
+                .await?;
+            } else {
+                eprintln!("SMTP delivery failed for message {id} (attempt {next_attempts})");
+                sqlx::query(
+                    "UPDATE mail_queue SET attempts=$3, lease=NULL, last_error=$4,
+                     due=now() + make_interval(mins => least($3, 60))
+                     WHERE id=$1 AND lease=$2",
+                )
+                .bind(id)
+                .bind(lease)
+                .bind(next_attempts)
+                .bind(error)
+                .execute(db)
+                .await?;
+            }
+        }
+    }
     Ok(true)
 }

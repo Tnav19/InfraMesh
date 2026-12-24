@@ -333,14 +333,16 @@ export default function Page() {
             <Menu />
           </Button>
           {org?.name || "Getting started"}
-          {org?.sandbox && (
-            <Badge className="ml-auto h-auto max-w-full bg-indigo-50 px-3 py-1 text-indigo-700">
-              Development · Mock data
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {org?.sandbox && (
+              <Badge className="h-auto max-w-full bg-indigo-50 px-3 py-1 text-indigo-700">
+                Development · Mock data
+              </Badge>
+            )}
+            <Badge className="h-auto max-w-full bg-indigo-50 px-3 py-1 text-indigo-700">
+              {data.me.email}
             </Badge>
-          )}
-          <Badge className="ml-auto h-auto max-w-full bg-indigo-50 px-3 py-1 text-indigo-700">
-            {data.me.email}
-          </Badge>
+          </div>
         </header>
         <article className="mx-auto flex max-w-[1500px] flex-col gap-5 px-4 py-6 sm:px-[3.5%] sm:py-8">
           {status}

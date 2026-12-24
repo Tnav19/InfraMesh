@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+target
+node_modules
+apps/web/.next
+apps/web/.next-local
+apps/web/node_modules
+__pycache__
+build-phase.log

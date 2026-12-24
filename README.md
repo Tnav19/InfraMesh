@@ -35,6 +35,25 @@ The Rust workspace contains the API and five libraries. See [package boundaries]
 
 PostgreSQL and Mailpit are the default local services. To start the optional Redis and Jaeger containers use `docker compose --profile extras up -d redis jaeger`. The application currently uses PostgreSQL for its queues.
 
+## Phase 5.3 account security and enterprise sign-in
+
+Migration `0008_account_security.sql` adds password reset, encrypted TOTP MFA (`AES-256-GCM`) with single-use recovery codes, device/method session metadata and revocation, account activity history, deployment-wide OpenID Connect (PKCE + nonce) sign-in, and database triggers that record organization, membership, invitation, project, budget and cloud connection changes in `agent_audit`.
+
+- **Account security UI**: Open **Account security** in the sidebar to change passwords, enroll or disable TOTP MFA, review recovery code count, revoke individual or other sessions, and inspect recent account events.
+- **MFA encryption key**: Development and testing derive a key from `JWT_SECRET`. Production requires a dedicated `MFA_ENCRYPTION_KEY` (32 bytes encoded as 64 lowercase hex digits).
+- **Optional OIDC SSO**: Set `OIDC_ISSUER`, `OIDC_AUTHORIZATION_URL`, `OIDC_TOKEN_URL`, `OIDC_JWKS_URL`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` (HTTPS outside testing). A deployment trusts one configured issuer. Operators currently provision `(issuer, subject, user_id)` rows in `oidc_identities` directly in PostgreSQL (`inframesh_api` has read-only access). MFA is still enforced after SSO when enabled.
+- **Security hygiene**: Migration `0009_hygiene.sql` caps SMTP retries at 10 attempts with backoff (moving permanently failed rows to `failed_at`) and adds `cleanup_expired_auth()`, which `inframesh_jobs` runs every 15 minutes to prune expired `oidc_flows`, `login_challenges`, `auth_limits` and `sessions` rows.
+
+## Production container builds
+
+Build standalone production images for the API, web dashboard and worker (see [database deployment and runtime role setup](docs/architecture.md#database-deployment) for required secrets and runtime roles):
+
+```powershell
+docker build -f apps/api/Dockerfile -t inframesh-api .
+docker build -t inframesh-web --build-arg API_ORIGIN=http://api:8080 apps/web
+docker build -t inframesh-worker apps/worker
+```
+
 ## Phase 5.1 tenant boundaries and scaling
 
 Review [database deployment and runtime role setup](docs/architecture.md#database-deployment) before upgrading. PostgreSQL migration 0007 introduces three runtime roles. Development Compose switches roles automatically. Production requires separate API and job login URLs plus a dedicated worker login. Restart the API after rebuilding, then deploy the matching dashboard and worker.
@@ -114,7 +133,7 @@ Each organization has one protected owner. All members can read projects and the
 
 ## API
 
-Next.js forwards /api/v1 to Axum. Send JSON, include cookies and set X-InfraMesh to 1 on every write. Access JWTs expire after 15 minutes by default. Refresh tokens rotate within a seven-day session. Logout revokes the session. Verification links last 24 hours and invitations last seven days. The API runs a background SMTP task backed by the PostgreSQL mail_queue table. Failed deliveries retry every minute. Treat the database and local inbox as sensitive because queued messages contain live links.
+Next.js forwards /api/v1 to Axum. Send JSON, include cookies and set X-InfraMesh to 1 on every write. Access JWTs expire after 15 minutes by default. Refresh tokens rotate within a seven-day session. Logout revokes the session. Verification links last 24 hours and invitations last seven days. The API runs a background SMTP task backed by the PostgreSQL mail_queue table. Failed deliveries back off up to 60 minutes and stop after 10 attempts (`failed_at`). Treat the database and local inbox as sensitive because queued messages contain live links.
 
 - POST auth/register, auth/verify, auth/resend, auth/login, auth/refresh and auth/logout
 - GET users/me and GET or POST organizations
@@ -127,7 +146,7 @@ See tests/phase1.mjs for request bodies and expected status codes.
 
 ## Checks
 
-Start the local Docker stack and Next.js as described above. Run the seed before the dashboard smoke test. The automated integration suite reuses the compiled API binary read-only, runs isolated test services on 58081 and 58025, exercises mocked cloud contracts, tenant permissions, PostgreSQL, scheduled emails and Chrome, then removes those test containers. Use PowerShell 7 and installed Chrome.
+Start the local Docker stack and Next.js as described above. Run the seed before the dashboard smoke test. The automated integration suite reuses the compiled API binary read-only, runs isolated test services on 58081 and 58025, exercises mocked cloud contracts, tenant permissions, PostgreSQL, account security/MFA/OIDC (`tests/security.mjs`), scheduled emails and Chrome (`apps/web/tests/workspace.mjs`), then removes those test containers. Use PowerShell 7 and installed Chrome.
 
 ```powershell
 cargo fmt --all --check
@@ -139,5 +158,7 @@ bunx tsc --noEmit
 bun run lint
 node tests/multicloud.mjs
 ```
+
+Note: `apps/web/tests/multicloud.mjs` runs from `apps/web` against the seeded development workspace (`bun scripts/seed-dev.mjs`), while `scripts/test-cloud.ps1` runs against the isolated test stack.
 
 Docker Compose uses development credentials and exposes PostgreSQL on loopback port 55432. Do not deploy this development stack publicly. For external SMTP use SMTP_TLS=true with STARTTLS, SMTP_USER and SMTP_PASSWORD. Outside development configure an HTTPS FRONTEND_URL and a private JWT_SECRET.

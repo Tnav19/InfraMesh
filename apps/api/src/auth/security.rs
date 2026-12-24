@@ -306,6 +306,21 @@ pub async fn overview(State(a): State<App>, h: HeaderMap) -> Api {
     Ok(Json(value))
 }
 
+pub fn start_cleanup(db: PgPool) {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(900));
+        loop {
+            interval.tick().await;
+            if let Err(e) = sqlx::query_scalar::<_, i32>("SELECT cleanup_expired_auth()")
+                .fetch_one(&db)
+                .await
+            {
+                eprintln!("Auth cleanup failed: {e}");
+            }
+        }
+    });
+}
+
 pub async fn revoke_session(State(a): State<App>, h: HeaderMap, Path(id): Path<Uuid>) -> Api {
     let uid = user(&a, &h).await?;
     let mut tx = a.db.begin().await?;
@@ -315,7 +330,9 @@ pub async fn revoke_session(State(a): State<App>, h: HeaderMap, Path(id): Path<U
         .execute(&mut *tx)
         .await?
         .rows_affected();
-    event(&mut tx, uid, "Session revoked").await?;
+    if n > 0 {
+        event(&mut tx, uid, "Session revoked").await?;
+    }
     done(tx, n).await
 }
 pub async fn revoke_others(State(a): State<App>, h: HeaderMap) -> Api {
