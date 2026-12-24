@@ -30,7 +30,7 @@ def process(db, job, source):
         errors["connection"] = reason(exc)
     if authenticated:
         try:
-            inventory = list(discover(session, job["regions"]) if aws else session.discover())
+            inventory = list(discover(session, job["regions"], errors) if aws else session.discover())
         except Exception as exc:
             errors["inventory"] = reason(exc)
         try:
