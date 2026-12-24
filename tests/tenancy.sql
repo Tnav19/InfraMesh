@@ -11,6 +11,8 @@ DO $$ BEGIN
  ASSERT NOT EXISTS(SELECT FROM organizations);
  ASSERT NOT EXISTS(SELECT FROM projects);
  ASSERT NOT EXISTS(SELECT FROM cloud_inventory);
+ ASSERT NOT EXISTS(SELECT FROM cloud_resources);
+ ASSERT NOT EXISTS(SELECT FROM daily_costs);
 END $$;
 SELECT set_config('inframesh.org',:'a',true),set_config('inframesh.actor',:'actor',true),set_config('test.other',:'b',true);
 DO $$ DECLARE other uuid:=current_setting('test.other')::uuid;
@@ -18,6 +20,8 @@ BEGIN
  ASSERT (SELECT count(*) FROM organizations)=1;
  ASSERT (SELECT count(*) FROM memberships)=1;
  ASSERT (SELECT count(*) FROM cloud_inventory)=1;
+ ASSERT (SELECT count(*) FROM cloud_resources)=1;
+ ASSERT (SELECT count(*) FROM daily_costs)=1;
  ASSERT (SELECT count(*) FROM allocated_costs)=1;
  ASSERT (SELECT count(*) FROM projects)=1;
  UPDATE projects SET name='changed' WHERE org_id=other;

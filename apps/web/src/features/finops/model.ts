@@ -1,8 +1,17 @@
 export type Finding = {
+  provider?: string;
   id: string;
   region: string;
   service: string;
   detail: string;
+  monthly_savings?: number;
+};
+export type Anomaly = {
+  provider: string;
+  service: string;
+  recent: number;
+  baseline: number;
+  delta_pct: number;
 };
 export type Account = {
   provider: string;
@@ -39,6 +48,8 @@ export type Data = {
   charges: Charge[];
   unmatched_tags: string[];
   budgets: Budget[];
+  anomalies?: Anomaly[];
+  savings_monthly?: number;
   weekly: boolean;
   last_report: string | null;
   today: string;

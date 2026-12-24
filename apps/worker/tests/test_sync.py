@@ -81,6 +81,7 @@ def run(db, job):
         result = snapshot()
         assert result["status"]=="ready", result["errors"]
         assert [x["service"] for x in result["findings"]]==["EBS","Elastic IP","EC2"]
+        assert all(x["provider"]=="AWS" and x["monthly_savings"]>0 for x in result["findings"])
         services = {x["service"] for x in result["inventory"]}
         assert services == {"EC2","RDS","EBS","VPC","Elastic IP","Lambda","ECS","EKS","DynamoDB","ELB","S3"}, services
         assert len(result["inventory"])==11 and result["costs"][0]["amount"]=="42.25"

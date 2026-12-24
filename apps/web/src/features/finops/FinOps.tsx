@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 import { useState, useEffect } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Download } from "lucide-react";
 
 import type { Api } from "@/lib/api";
 import { Data, usd, shifted, group } from "./model";
@@ -107,9 +107,40 @@ export default function FinOps({ org, api }: { org: string; api: Api }) {
   const totals = group(rows, (c) => c.date);
   const sum = rows.reduce((n, c) => n + Number(c.amount), 0);
   const peak = Math.max(0.01, ...Array.from(totals.values(), Math.abs));
-  const findings = accounts
-    .filter((a) => a.provider === "AWS")
-    .flatMap((a) => a.findings.map((f) => ({ ...f, account: a.account })));
+  const findings = accounts.flatMap((a) =>
+    a.findings.map((f) => ({
+      ...f,
+      provider: f.provider || a.provider,
+      account: a.account,
+    })),
+  );
+  const anomalies = data.anomalies || [];
+  const savingsMonthly = data.savings_monthly || 0;
+  async function exportCsv() {
+    wait(true);
+    fail("");
+    try {
+      const daysParam = period === "month" ? "30" : period;
+      const query = new URLSearchParams({ days: daysParam });
+      if (provider) query.set("provider", provider);
+      const res = await fetch(
+        `/api/v1/${base}/finops/export?${query.toString()}`,
+        { credentials: "include" },
+      );
+      if (!res.ok) throw new Error("Export failed");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "inframesh-costs.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      fail((e as Error).message);
+    } finally {
+      wait(false);
+    }
+  }
   const stale = accounts.filter(
     (a) =>
       !a.costs_at ||
@@ -316,6 +347,34 @@ export default function FinOps({ org, api }: { org: string; api: Api }) {
                 })}
             </div>
           </Card>
+          {anomalies.length > 0 && (
+            <Card className="panel min-w-0 gap-4 overflow-x-auto rounded-2xl border border-amber-200 bg-amber-50/40 p-4 shadow-xs ring-0 sm:p-6">
+              <h2 className="mr-auto text-base font-semibold tracking-tight sm:text-lg">
+                Spending anomalies ({anomalies.length})
+              </h2>
+              <p className="text-sm leading-relaxed text-slate-600">
+                Services whose last 7 complete UTC days jumped at least 50%
+                above their prior 3-week weekly average (minimum $10).
+              </p>
+              {anomalies.map((item) => (
+                <section
+                  className="flex flex-wrap items-center justify-between gap-3 border-t border-amber-200/70 pt-3 text-sm"
+                  key={`${item.provider}:${item.service}`}
+                >
+                  <div>
+                    {item.provider} · {item.service}
+                    <br />
+                    <span className="text-xs text-muted-foreground">
+                      Baseline {usd(item.baseline)} / wk
+                    </span>
+                  </div>
+                  <b>
+                    {usd(item.recent)} (+{item.delta_pct}%)
+                  </b>
+                </section>
+              ))}
+            </Card>
+          )}
           <div className="grid gap-4 xl:grid-cols-2">
             <Breakdown
               title="By service"
@@ -520,17 +579,25 @@ export default function FinOps({ org, api }: { org: string; api: Api }) {
       )}
       {tab === "Resource review" && (
         <Card className="panel min-w-0 gap-4 overflow-x-auto rounded-2xl border border-border bg-white p-4 shadow-xs ring-0 sm:p-6">
-          <h2 className="mr-auto text-base font-semibold tracking-tight sm:text-lg">
-            {findings.length} candidates for review
-          </h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 className="text-base font-semibold tracking-tight sm:text-lg">
+              {findings.length} candidates for review
+            </h2>
+            {savingsMonthly > 0 && (
+              <span className="rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-800">
+                Est. {usd(savingsMonthly)} / mo potential savings
+              </span>
+            )}
+          </div>
           <p className="text-sm leading-relaxed text-slate-600">
             Check ownership and workload schedules before taking action. No
-            changes are made. These checks cover AWS only. EC2 and RDS require
-            seven days of hourly metrics.
+            changes are made. AWS checks cover unattached EBS, unused Elastic
+            IPs and 7-day EC2/RDS metrics; Azure and GCP checks inspect
+            inventory state. Savings numbers are rough on-demand estimates.
           </p>
           {accounts.map((a) => (
             <p className="text-sm leading-relaxed text-slate-600" key={a.id}>
-              {a.name} ·{" "}
+              {a.name} ({a.provider}) ·{" "}
               {a.scanned_at
                 ? new Date(a.scanned_at).toLocaleString()
                 : "Not scanned"}{" "}
@@ -541,17 +608,25 @@ export default function FinOps({ org, api }: { org: string; api: Api }) {
           ))}
           {findings.map((f) => (
             <section
-              className="flex flex-wrap items-center gap-3 flex w-full items-center justify-between gap-3 border-t border-border pt-4 text-left text-sm"
-              key={[f.account, f.region, f.service, f.id].join(":")}
+              className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-left text-sm"
+              key={[f.provider, f.account, f.region, f.service, f.id].join(":")}
             >
               <div>
-                {f.service} · {f.id}
+                {f.provider} · {f.service} · {f.id}
                 <br />
                 <span className="text-xs text-muted-foreground">
                   {f.account} · {f.region}
                 </span>
               </div>
-              <b>{f.detail}</b>
+              <div className="text-right">
+                <b>{f.detail}</b>
+                {typeof f.monthly_savings === "number" &&
+                  f.monthly_savings > 0 && (
+                    <div className="text-xs text-emerald-700">
+                      Est. {usd(f.monthly_savings)} / mo
+                    </div>
+                  )}
+              </div>
             </section>
           ))}
         </Card>
@@ -566,13 +641,24 @@ export default function FinOps({ org, api }: { org: string; api: Api }) {
             project totals, and current resource review count at your verified
             email. A missed report is queued when enabled later in the week.
           </p>
-          <Button
-            disabled={busy}
-            className="cursor-pointer h-10 px-4 shadow-xs"
-            onClick={() => save("/reports", "PATCH", { weekly: !data.weekly })}
-          >
-            {data.weekly ? "Unsubscribe" : "Subscribe"}
-          </Button>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              disabled={busy}
+              className="cursor-pointer h-10 px-4 shadow-xs"
+              onClick={() => save("/reports", "PATCH", { weekly: !data.weekly })}
+            >
+              {data.weekly ? "Unsubscribe" : "Subscribe"}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy}
+              className="cursor-pointer h-10 px-4"
+              onClick={() => void exportCsv()}
+            >
+              <Download size={15} />
+              Export CSV
+            </Button>
+          </div>
           <p className="text-sm leading-relaxed text-slate-600">
             {data.last_report
               ? "Last queued " + new Date(data.last_report).toLocaleString()

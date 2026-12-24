@@ -41,6 +41,12 @@ class ProviderTests(unittest.TestCase):
         a.verify()
         self.assertEqual(list(a.discover())[0]["category"],"Compute")
         self.assertEqual(list(a.costs())[0]["tag"],"proj")
+        az_findings = list(a.review([
+            {"kind":"Microsoft.Compute/disks","name":"orphan","region":"eastus","service":"disks","state":"Unattached"},
+            {"kind":"Microsoft.Compute/virtualMachines","name":"idle-vm","region":"eastus","service":"virtualMachines","state":"Deallocated"},
+        ]))
+        self.assertEqual([f["service"] for f in az_findings], ["Managed Disk", "Virtual Machine"])
+        self.assertEqual(sum(f["monthly_savings"] for f in az_findings), 22.0)
         a.call=Mock(return_value={"value":[],"nextLink":"https://example.com/resources"})
         with self.assertRaises(CloudError):
             list(a.discover())
@@ -62,6 +68,12 @@ class ProviderTests(unittest.TestCase):
         g.verify()
         self.assertEqual(list(g.discover())[0]["category"],"Storage")
         self.assertEqual(list(g.costs())[0]["amount"],"12.35")
+        gcp_findings = list(g.review([
+            {"kind":"compute.googleapis.com/Address","name":"unused-ip","region":"us-central1","service":"Address","state":"RESERVED"},
+            {"kind":"sqladmin.googleapis.com/Instance","name":"stopped-db","region":"us-central1","service":"Instance","state":"SUSPENDED"},
+        ]))
+        self.assertEqual([f["service"] for f in gcp_findings], ["Static IP", "Cloud SQL"])
+        self.assertEqual(sum(f["monthly_savings"] for f in gcp_findings), 27.3)
         self.assertEqual(g.call.call_args_list[3].args[1]["queryParameters"][0]["parameterValue"]["value"],job["account"])
         g.call=Mock(return_value={"projectId":"testing-project","state":"ACTIVE","name":"projects/43"})
         with self.assertRaises(CloudError):

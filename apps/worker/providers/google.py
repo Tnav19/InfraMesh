@@ -53,6 +53,38 @@ class Google(Reader):
                 break
             params["pageToken"]=page["nextPageToken"]
 
+    def review(self, inventory):
+        for item in inventory:
+            kind = item.get("kind", "").lower()
+            state = item.get("state", "").upper()
+            if kind == "compute.googleapis.com/instance" and state in ("STOPPED", "TERMINATED", "SUSPENDED"):
+                yield dict(
+                    provider="GCP",
+                    region=item.get("region", "global"),
+                    service="Compute Engine",
+                    id=item.get("name") or item["id"],
+                    detail=f"Instance is {state} (attached disks/IPs may still incur cost)",
+                    monthly_savings=12.0,
+                )
+            elif kind == "sqladmin.googleapis.com/instance" and state in ("STOPPED", "SUSPENDED"):
+                yield dict(
+                    provider="GCP",
+                    region=item.get("region", "global"),
+                    service="Cloud SQL",
+                    id=item.get("name") or item["id"],
+                    detail=f"Cloud SQL instance is {state} (storage remains billed)",
+                    monthly_savings=20.0,
+                )
+            elif kind == "compute.googleapis.com/address" and state == "RESERVED":
+                yield dict(
+                    provider="GCP",
+                    region=item.get("region", "global"),
+                    service="Static IP",
+                    id=item.get("name") or item["id"],
+                    detail="Reserved external IP not in use",
+                    monthly_savings=7.30,
+                )
+
     def costs(self):
         table = self.settings.get("billing_table","")
         if not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]\.[a-zA-Z0-9_]+\.gcp_billing_export_v1_[a-zA-Z0-9_]+",table):

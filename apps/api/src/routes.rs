@@ -28,6 +28,7 @@ pub(super) fn router(state: App) -> Router {
         .route("/users/me", get(me))
         .route("/organizations", get(orgs).post(create_org))
         .route("/orgs/{id}/finops", get(finops::dashboard))
+        .route("/orgs/{id}/finops/export", get(finops::export_csv))
         .route(
             "/orgs/{id}/agents/chat",
             post(agents::chat)

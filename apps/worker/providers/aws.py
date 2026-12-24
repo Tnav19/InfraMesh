@@ -195,9 +195,34 @@ def costs(session, account):
         request["NextPageToken"] = page["NextPageToken"]
 
 
+# Conservative on-demand monthly USD estimates (730 hrs/month) used only for rough savings guidance.
+_EBS_USD_PER_GB_MONTH = 0.08
+_EIP_USD_PER_MONTH = 3.65
+_EC2_MONTHLY_EST = {
+    "nano": 3.80, "micro": 7.60, "small": 15.20, "medium": 30.40, "large": 60.80,
+    "xlarge": 121.60, "2xlarge": 243.20, "4xlarge": 486.40, "8xlarge": 972.80,
+}
+_RDS_MONTHLY_EST = {
+    "micro": 12.40, "small": 24.80, "medium": 49.60, "large": 99.20,
+    "xlarge": 198.40, "2xlarge": 396.80, "4xlarge": 793.60,
+}
+
+
+def _estimate_compute_monthly(instance_type, table, fallback):
+    size = instance_type.rsplit(".", 1)[-1] if instance_type and "." in instance_type else ""
+    return round(table.get(size, fallback), 2)
+
+
 def _review_metrics(cw, region, targets, end, errors):
-    def finding(service, identifier, detail):
-        return dict(region=region, service=service, id=identifier, detail=detail)
+    def finding(service, identifier, detail, monthly_savings):
+        return dict(
+            provider="AWS",
+            region=region,
+            service=service,
+            id=identifier,
+            detail=detail,
+            monthly_savings=round(monthly_savings, 2),
+        )
 
     for offset in range(0, len(targets), METRICS_BATCH_SIZE):
         batch = targets[offset:offset + METRICS_BATCH_SIZE]
@@ -256,13 +281,25 @@ def _review_metrics(cw, region, targets, end, errors):
                     item["service"],
                     item["id"],
                     f"Peak CPU {peak:.2f}% over 7 days" if vm else "Zero database connections over 7 days",
+                    _estimate_compute_monthly(
+                        item.get("kind", ""),
+                        _EC2_MONTHLY_EST if vm else _RDS_MONTHLY_EST,
+                        30.0 if vm else 50.0,
+                    ),
                 )
 
 
 def review(session, regions, inventory, errors):
     end = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
-    def finding(region, service, identifier, detail):
-        return dict(region=region,service=service,id=identifier,detail=detail)
+    def finding(region, service, identifier, detail, monthly_savings):
+        return dict(
+            provider="AWS",
+            region=region,
+            service=service,
+            id=identifier,
+            detail=detail,
+            monthly_savings=round(monthly_savings, 2),
+        )
     for region in regions:
         ec2 = session.client("ec2",region_name=region,config=CONFIG)
         try:
@@ -270,13 +307,25 @@ def review(session, regions, inventory, errors):
                     Filters=[{"Name":"status","Values":["available"]}]):
                 for v in page["Volumes"]:
                     if v["State"]=="available" and not v.get("Attachments"):
-                        yield finding(region,"EBS",v["VolumeId"],f"Unattached {v['Size']} GiB volume")
+                        yield finding(
+                            region,
+                            "EBS",
+                            v["VolumeId"],
+                            f"Unattached {v['Size']} GiB volume",
+                            v["Size"] * _EBS_USD_PER_GB_MONTH,
+                        )
         except Exception as exc:
             errors["volumes"] = reason(exc)
         try:
             for ip in ec2.describe_addresses()["Addresses"]:
                 if not ip.get("AssociationId") and not ip.get("NetworkInterfaceId") and not ip.get("InstanceId"):
-                    yield finding(region,"Elastic IP",ip["AllocationId"],"No associated network interface")
+                    yield finding(
+                        region,
+                        "Elastic IP",
+                        ip["AllocationId"],
+                        "No associated network interface",
+                        _EIP_USD_PER_MONTH,
+                    )
         except Exception as exc:
             errors["addresses"] = reason(exc)
         targets = [

@@ -43,7 +43,49 @@ class Azure(Reader):
             for row in page["value"]:
                 if not row["id"].lower().startswith("/subscriptions/"+self.account+"/"):
                     raise CloudError("Unexpected resource scope")
-                yield resource(row["id"],row["name"],row["type"],row.get("location"),row.get("provisioningState"))
+                state = (row.get("properties") or {}).get("diskState") or row.get("provisioningState")
+                yield resource(row["id"],row["name"],row["type"],row.get("location"),state)
+
+    def review(self, inventory):
+        for item in inventory:
+            kind = item.get("kind", "").lower()
+            state = item.get("state", "").lower()
+            if kind.endswith("microsoft.compute/disks") and state == "unattached":
+                yield dict(
+                    provider="Azure",
+                    region=item.get("region", "global"),
+                    service="Managed Disk",
+                    id=item.get("name") or item["id"],
+                    detail="Unattached managed disk (verify snapshots before deleting)",
+                    monthly_savings=10.0,
+                )
+            elif kind.endswith("microsoft.compute/virtualmachines") and state in ("deallocated", "stopped"):
+                yield dict(
+                    provider="Azure",
+                    region=item.get("region", "global"),
+                    service="Virtual Machine",
+                    id=item.get("name") or item["id"],
+                    detail=f"VM is {item.get('state')} (attached disks/IPs may still incur cost)",
+                    monthly_savings=12.0,
+                )
+            elif kind.endswith("microsoft.network/publicipaddresses") and state == "unassociated":
+                yield dict(
+                    provider="Azure",
+                    region=item.get("region", "global"),
+                    service="Public IP",
+                    id=item.get("name") or item["id"],
+                    detail="Unassociated public IP address",
+                    monthly_savings=3.65,
+                )
+            elif state == "failed":
+                yield dict(
+                    provider="Azure",
+                    region=item.get("region", "global"),
+                    service=item.get("service", "Resource"),
+                    id=item.get("name") or item["id"],
+                    detail="Provisioning state is Failed",
+                    monthly_savings=0.0,
+                )
 
     def costs(self):
         start,end = window()

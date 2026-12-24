@@ -37,9 +37,9 @@ def process(db, job, source):
             billing = list(costs(session, job["account"]) if aws else session.costs())
         except Exception as exc:
             errors["cost"] = reason(exc)
-        if aws and inventory is not None:
+        if inventory is not None and (aws or (not job["mock"] and hasattr(session, "review"))):
             try:
-                findings = list(review(session,job["regions"],inventory,errors))
+                findings = list(review(session, job["regions"], inventory, errors) if aws else session.review(inventory))
             except Exception as exc:
                 errors["review"] = reason(exc)
     status = "ready" if not errors else ("failed" if inventory is None and billing is None else "partial")
