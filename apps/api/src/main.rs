@@ -16,6 +16,7 @@ use std::env::var;
 use uuid::Uuid;
 mod agents;
 mod auth;
+mod billing;
 mod cloud;
 mod directory;
 mod finops;
@@ -36,6 +37,7 @@ use tenancy::*;
 struct App {
     vault: inframesh_auth::mfa::Vault,
     oidc: Option<auth::oidc::Config>,
+    stripe: Option<billing::StripeConfig>,
     db: PgPool,
     jobs: PgPool,
     metrics: observability::Metrics,
@@ -120,6 +122,7 @@ async fn main() -> anyhow::Result<()> {
         _ => anyhow::bail!("A dedicated MFA_ENCRYPTION_KEY is required in production"),
     };
     let oidc = auth::oidc::Config::load()?;
+    let stripe = billing::StripeConfig::load()?;
     anyhow::ensure!(
         secure || matches!(var("APP_ENV").as_deref(), Ok("development" | "testing")),
         "HTTPS required"
@@ -132,6 +135,7 @@ async fn main() -> anyhow::Result<()> {
     let state = App {
         vault,
         oidc,
+        stripe,
         db,
         jobs,
         metrics: observability::Metrics::default(),

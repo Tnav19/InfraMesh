@@ -16,6 +16,7 @@ A Next.js dashboard calls a modular Axum API. PostgreSQL holds identities, tenan
 | Billing, allocation and reports | finops/FinOps.tsx, Breakdown.tsx, model.ts | finops.rs, mailer crate | 0003, 0004 |
 | AI tool selection and chat | assistant/Assistant.tsx and model.ts | agents.rs | [Rig planner](../crates/ai/src/lib.rs), 0006 |
 | Draft, review, execution and audit | assistant/Draft.tsx and Queue.tsx | agents/changes.rs | 0006, 0008 triggers |
+| Billing, quotas and onboarding | billing/Billing.tsx | billing.rs | 0011, Stripe webhook HMAC |
 
 [main.rs](../apps/api/src/main.rs) starts the API and job loops. [routes.rs](../apps/api/src/routes.rs) wires the HTTP endpoints. The [Next.js route](../apps/web/src/app/page.tsx) renders the workspace. [Next rewrites](../apps/web/next.config.ts) proxy requests. Shared shadcn/ui primitives live in `apps/web/src/components/ui` and Tailwind scans the app, components and features. `/demo` is a standalone sample.
 

@@ -47,6 +47,45 @@ pub fn session(key: &[u8], token: &str) -> jsonwebtoken::errors::Result<(Uuid, U
     let claims = decode::<Claims>(token, &DecodingKey::from_secret(key), &validation)?.claims;
     Ok((claims.sub, claims.sid))
 }
+
+/// Verify a Stripe `Stripe-Signature` header (`t=<ts>,v1=<hex>`) using HMAC-SHA256
+/// and a 300-second replay tolerance window.
+pub fn verify_stripe_signature(secret: &str, header: &str, body: &[u8], now_unix: i64) -> bool {
+    use data_encoding::HEXLOWER;
+    use ring::hmac;
+    use subtle::ConstantTimeEq;
+
+    let mut timestamp: Option<i64> = None;
+    let mut signatures: Vec<&str> = Vec::new();
+    for part in header.split(',') {
+        let Some((k, v)) = part.trim().split_once('=') else {
+            continue;
+        };
+        if k == "t" {
+            timestamp = v.parse::<i64>().ok();
+        } else if k == "v1" {
+            signatures.push(v);
+        }
+    }
+    let Some(ts) = timestamp else {
+        return false;
+    };
+    if (now_unix - ts).abs() > 300 || signatures.is_empty() {
+        return false;
+    }
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes());
+    let mut signed = Vec::with_capacity(body.len() + 32);
+    signed.extend_from_slice(ts.to_string().as_bytes());
+    signed.push(b'.');
+    signed.extend_from_slice(body);
+    let mac = hmac::sign(&key, &signed);
+    let expected = mac.as_ref();
+    signatures.into_iter().any(|hex| {
+        HEXLOWER
+            .decode(hex.as_bytes())
+            .is_ok_and(|bytes| bytes.len() == expected.len() && bool::from(bytes.ct_eq(expected)))
+    })
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -69,5 +108,24 @@ mod tests {
         assert!(verify_password(&password, &hash));
         assert!(!verify_password("wrong", &hash));
         assert!(!verify_password(&password, "malformed"));
+    }
+    #[test]
+    fn stripe_signature_checks_hmac_and_replay_window() {
+        use data_encoding::HEXLOWER;
+        use ring::hmac;
+
+        let secret = "whsec_test_secret";
+        let body = br#"{"id":"evt_1","type":"checkout.session.completed"}"#;
+        let ts = 1_700_000_000i64;
+        let key = hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes());
+        let mut msg = format!("{ts}.").into_bytes();
+        msg.extend_from_slice(body);
+        let sig = HEXLOWER.encode(hmac::sign(&key, &msg).as_ref());
+        let header = format!("t={ts},v1={sig}");
+
+        assert!(verify_stripe_signature(secret, &header, body, ts + 60));
+        assert!(!verify_stripe_signature(secret, &header, body, ts + 301));
+        assert!(!verify_stripe_signature("wrong", &header, body, ts));
+        assert!(!verify_stripe_signature(secret, &header, b"{}", ts));
     }
 }

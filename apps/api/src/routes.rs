@@ -29,6 +29,9 @@ pub(super) fn router(state: App) -> Router {
         .route("/organizations", get(orgs).post(create_org))
         .route("/orgs/{id}/finops", get(finops::dashboard))
         .route("/orgs/{id}/finops/export", get(finops::export_csv))
+        .route("/orgs/{id}/billing", get(billing::overview))
+        .route("/orgs/{id}/billing/checkout", post(billing::checkout))
+        .route("/orgs/{id}/billing/portal", post(billing::portal))
         .route(
             "/orgs/{id}/agents/chat",
             post(agents::chat)
@@ -88,6 +91,7 @@ pub(super) fn router(state: App) -> Router {
         )
         .route("/ready", get(observability::ready))
         .route("/metrics", get(observability::metrics))
+        .route("/api/v1/billing/stripe/webhook", post(billing::webhook))
         .with_state(state)
         .nest("/api/v1", api)
         .layer(middleware::from_fn_with_state(

@@ -99,6 +99,7 @@ pub async fn chat(
     if count >= 30 {
         return Err(Error(429, "Please wait a minute before asking again"));
     }
+    billing::consume_ai_quota(&mut tx, id).await?;
     audit(&mut tx, id, uid, "planning", agent).await?;
     tx.commit().await?;
     // Never hold a membership lock or database connection while awaiting a remote model.

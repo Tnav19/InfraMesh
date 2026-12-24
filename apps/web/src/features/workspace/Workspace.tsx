@@ -19,7 +19,8 @@ import {
 
 import { SignIn } from "../auth/SignIn";
 import { Security } from "../auth/Security";
-import { ShieldCheck } from "lucide-react";
+import Billing from "../billing/Billing";
+import { ShieldCheck, CreditCard } from "lucide-react";
 import CloudWorkspace from "../cloud/CloudWorkspace";
 import FinOps from "../finops/FinOps";
 import Assistant from "../assistant/Assistant";
@@ -278,6 +279,19 @@ export default function Page() {
               </Button>
             );
           })}
+        {org && (
+          <Button
+            variant="ghost"
+            className={cn(
+              "h-10 w-full justify-start gap-3 px-3 font-normal text-white hover:bg-white/10 hover:text-white",
+              view === 10 && "bg-indigo-600",
+            )}
+            onClick={() => navigate(10)}
+          >
+            <CreditCard size={17} />
+            Billing & setup
+          </Button>
+        )}
         <Button
           variant="ghost"
           className={cn(
@@ -401,6 +415,19 @@ export default function Page() {
               </p>
               {create}
             </Card>
+          ) : view === 10 && org ? (
+            <>
+              <h1 className="mr-auto text-2xl font-semibold tracking-tight sm:text-[28px]">
+                Billing & setup
+              </h1>
+              <Billing
+                key={org.id}
+                org={org.id}
+                owner={owner}
+                api={api}
+                navigate={navigate}
+              />
+            </>
           ) : (
             <>
               <h1 className="mr-auto text-2xl font-semibold tracking-tight sm:text-[28px]">

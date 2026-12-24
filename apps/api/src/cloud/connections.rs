@@ -37,6 +37,7 @@ pub async fn mock(
 ) -> Api {
     let (mut tx, _) = access(&a, &h, org, MANAGE).await?;
     validate_link(&mut tx, org, c.link_id, &c.provider, true).await?;
+    billing::check_account_quota(&mut tx, org).await?;
     let uid = Uuid::new_v4();
     let (account, arn, tenant) = match c.provider.as_str() {
         "AWS" => {
@@ -101,6 +102,7 @@ pub async fn azure(
 ) -> Api {
     let (mut tx, _) = access(&a, &h, org, MANAGE).await?;
     validate_link(&mut tx, org, c.link_id, "Azure", false).await?;
+    billing::check_account_quota(&mut tx, org).await?;
     if [c.tenant_id, c.client_id, c.subscription_id]
         .iter()
         .any(Uuid::is_nil)
@@ -119,6 +121,7 @@ pub async fn gcp(
 ) -> Api {
     let (mut tx, _) = access(&a, &h, org, MANAGE).await?;
     validate_link(&mut tx, org, c.link_id, "GCP", false).await?;
+    billing::check_account_quota(&mut tx, org).await?;
     let number = check(&c.project_number, 20)?;
     let email = check(&c.service_account, 254)?;
     let provider = check(&c.workload_provider, 512)?;
@@ -158,6 +161,7 @@ pub async fn create(
 ) -> Api {
     let (mut tx, _) = access(&a, &h, org, MANAGE).await?;
     validate_link(&mut tx, org, c.link_id, "AWS", false).await?;
+    billing::check_account_quota(&mut tx, org).await?;
     let invalid = Error(400, "Enter a commercial AWS role ARN");
     let arn = check(&c.role_arn, 512)?;
     let (account, role) = arn

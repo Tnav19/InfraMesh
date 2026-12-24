@@ -32,6 +32,16 @@ pub async fn invite(
     let (mut tx, role) = access(&a, &h, id, MANAGE).await?;
     assign(&role, &m.role)?;
     let e = email(&m.email)?;
+    let existing_invite: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM invitations WHERE org_id=$1 AND email=$2 AND expires>now())",
+    )
+    .bind(id)
+    .bind(&e)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !existing_invite {
+        billing::check_member_quota(&mut tx, id).await?;
+    }
     let code = token();
     let n=sqlx::query("INSERT INTO invitations(org_id,email,role,token,expires) SELECT $1,$2,$3::text::member_role,$4,now()+interval '7 days' WHERE NOT EXISTS(SELECT 1 FROM memberships JOIN users ON user_id=id WHERE org_id=$1 AND email=$2) ON CONFLICT(org_id,email) DO UPDATE SET role=excluded.role, token=excluded.token,expires=excluded.expires WHERE invitations.role!='Admin' OR $5").bind(id).bind(&e).bind(m.role).bind(digest(&code)).bind(role=="Owner").execute(&mut *tx).await?.rows_affected();
     if n == 0 {
