@@ -5,7 +5,7 @@ services:
     command: cargo run --locked -p api
     volumes:
       - .:/workspace:ro
-      - api_target:/workspace/target
+      - api_target:/build
       - api_registry:/usr/local/cargo/registry
     env_file: .env
     environment:
@@ -15,6 +15,7 @@ services:
       ALLOW_SERVICE_OPERATIONS: ${ALLOW_SERVICE_OPERATIONS:-false}
       ALLOW_LIVE_WRITES: ${ALLOW_LIVE_WRITES:-false}
       ALLOW_LIVE_CLOUDS: ${ALLOW_LIVE_CLOUDS:-false}
+      CARGO_TARGET_DIR: /build
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_BUILD_JOBS: 3
     ports:
