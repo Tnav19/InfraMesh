@@ -7,6 +7,9 @@ members = [
     "crates/core",
     "crates/database",
     "crates/mailer",
+    "crates/cloud-catalog",
+    "crates/orchestration",
+    "crates/policy",
 ]
 
 [workspace.package]

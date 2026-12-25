@@ -18,6 +18,8 @@ try {
     }
     if (!$ready) { throw "Testing API did not start" }
     Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_providers.py }
+    Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_operations.py }
+    Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_services.py }
     Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_sync.py }
     Invoke-CloudTest { Get-Content -Raw tests/finops.sql | docker compose -f compose.test.yaml exec -T db psql -U postgres -v ON_ERROR_STOP=1 }
     Invoke-CloudTest { Get-Content -Raw tests/agents.sql | docker compose -f compose.test.yaml exec -T db psql -U postgres -v ON_ERROR_STOP=1 }

@@ -147,7 +147,7 @@ async fn run(tx: &mut Tx, id: Uuid, plan: &Plan) -> Api<Value> {
     };
     let message=match plan.tool {
  Tool::Inventory=>{
- let rows:Vec<(String,String,i64)>=sqlx::query_as("SELECT provider,resource->>'category',count(*) FROM cloud_inventory WHERE org_id=$1 AND ($2='' OR provider=$2) GROUP BY 1,2 ORDER BY 1,3 DESC,2").bind(id).bind(provider).fetch_all(&mut **tx).await?;
+ let rows:Vec<(String,String,i64)>=sqlx::query_as("SELECT provider,category,count(*) FROM control_inventory WHERE org_id=$1 AND ($2='' OR provider=$2) GROUP BY 1,2 ORDER BY 1,3 DESC,2").bind(id).bind(provider).fetch_all(&mut **tx).await?;
  let n:i64=rows.iter().map(|r|r.2).sum();
  for (p,category,num) in rows{lines.push(format!("{p} · {category} · {num}"))}
  format!("I found {n} resources across {all} in the latest inventory. Open Resources for individual names and states.")
@@ -191,6 +191,7 @@ async fn run(tx: &mut Tx, id: Uuid, plan: &Plan) -> Api<Value> {
  }
  Tool::BudgetDraft=>{draft=Some("budget");"Choose a scope, amount and alert percentage below. A second administrator must approve the exact budget before it takes effect.".into()}
  Tool::ComputeDraft=>{draft=Some("compute");"Choose a sandbox compute resource and operation below. This simulation affects inventory only and requires separate approval.".into()}
+ Tool::VmPlan|Tool::StoragePlan|Tool::DatabasePlan|Tool::NetworkPlan=>format!("Open Control plane and use Plan with AI for a {} cost comparison across {all}. Review the target and request independent approval.",plan.tool.kind().unwrap_or_default()),
  Tool::Help=>"I can summarize inventory and sync health. Finance roles can compare spend, review idle resources and propose budgets. I cannot approve requests or change live cloud resources.".into()
  };
     Ok(

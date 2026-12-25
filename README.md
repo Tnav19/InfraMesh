@@ -1,5 +1,9 @@
 # InfraMesh
 
+The [operations center](docs/operations-center.md) covers monitoring, stack tracking, configuration backups, governance, AI planning and client management.
+
+See the [resource control plane guide](docs/control-plane.md) for supported operations, sandbox approvals, deployment boundaries and test instructions.
+
 The workspace uses Next.js, Bun, Axum, PostgreSQL and a Python multi-cloud worker. The real workspace is at http://localhost:3000. The standalone sample cloud inventory is at /demo.
 
 ## Local development

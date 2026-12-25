@@ -42,13 +42,17 @@ dependencies = [
  "ai",
  "anyhow",
  "axum",
+ "cloud-catalog",
  "data-encoding",
  "dotenvy",
+ "futures-util",
  "inframesh-auth",
  "inframesh-core",
  "inframesh-database",
  "inframesh-mailer",
  "jsonwebtoken",
+ "orchestration",
+ "policy",
  "reqwest",
  "serde",
  "serde_json",
@@ -300,6 +304,13 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.3.2",
  "rand_core 0.10.1",
+]
+
+[[package]]
+name = "cloud-catalog"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -1417,6 +1428,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
+name = "orchestration"
+version = "0.1.0"
+
+[[package]]
 name = "ordered-float"
 version = "5.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1538,6 +1553,10 @@ name = "plain"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
+
+[[package]]
+name = "policy"
+version = "0.1.0"
 
 [[package]]
 name = "potential_utf"

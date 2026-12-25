@@ -125,6 +125,7 @@ await a.call(target,"PATCH",{role:"Cloud Engineer"});
 await b.call(org+"/projects/"+pid,"PATCH",{...p,name:"Beta"});
 await b.call(org+"/projects/"+pid,"DELETE",undefined,403);
 await a.call(target,"PATCH",{role:"Admin"});
+await (await import("./control.mjs")).testControl(a,b,org,other);
 await b.call(org+"/members/"+owner.id,"DELETE",undefined,404);
 await b.call(org+"/projects/"+pid,"DELETE");
 await a.call(target,"DELETE");

@@ -22,6 +22,8 @@ import { Security } from "../auth/Security";
 import Billing from "../billing/Billing";
 import { ShieldCheck, CreditCard } from "lucide-react";
 import CloudWorkspace from "../cloud/CloudWorkspace";
+import ControlPlane from "../cloud/ControlPlane";
+import { SlidersHorizontal } from "lucide-react";
 import FinOps from "../finops/FinOps";
 import Assistant from "../assistant/Assistant";
 import { Sparkles, ClipboardCheck } from "lucide-react";
@@ -284,6 +286,19 @@ export default function Page() {
             variant="ghost"
             className={cn(
               "h-10 w-full justify-start gap-3 px-3 font-normal text-white hover:bg-white/10 hover:text-white",
+              view === 11 && "bg-indigo-600",
+            )}
+            onClick={() => navigate(11)}
+          >
+            <SlidersHorizontal size={17} />
+            Control plane
+          </Button>
+        )}
+        {org && (
+          <Button
+            variant="ghost"
+            className={cn(
+              "h-10 w-full justify-start gap-3 px-3 font-normal text-white hover:bg-white/10 hover:text-white",
               view === 10 && "bg-indigo-600",
             )}
             onClick={() => navigate(10)}
@@ -395,7 +410,19 @@ export default function Page() {
               </section>
             </Card>
           )}
-          {view === 9 ? (
+          {view === 11 && org ? (
+            <ControlPlane
+              key={org.id}
+              org={org}
+              orgs={data.orgs}
+              switchTo={(id) =>
+                run(async () => {
+                  await load(id);
+                  navigate(11);
+                })
+              }
+            />
+          ) : view === 9 ? (
             <Security
               key={data.me.id}
               email={data.me.email}

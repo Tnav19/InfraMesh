@@ -23,6 +23,7 @@ pub async fn resources(
         r#"
         SELECT jsonb_build_object(
             'id', r.resource_id,
+            'control_id', r.control_id,
             'name', r.name,
             'region', r.region,
             'service', r.service,
@@ -33,7 +34,7 @@ pub async fn resources(
             'connection', r.connection_id,
             'provider', r.provider
         )
-        FROM cloud_resources r
+        FROM control_inventory r
         LEFT JOIN sandbox_power p
           ON p.connection_id = r.connection_id
          AND p.region = r.region

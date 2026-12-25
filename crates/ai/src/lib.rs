@@ -27,6 +27,10 @@ pub enum Tool {
     Findings,
     BudgetDraft,
     ComputeDraft,
+    VmPlan,
+    StoragePlan,
+    DatabasePlan,
+    NetworkPlan,
     Help,
 }
 
@@ -41,7 +45,20 @@ impl Tool {
             Self::Findings => "findings",
             Self::BudgetDraft => "budget_draft",
             Self::ComputeDraft => "compute_draft",
+            Self::VmPlan => "plan_vm",
+            Self::StoragePlan => "plan_storage",
+            Self::DatabasePlan => "plan_database",
+            Self::NetworkPlan => "plan_network",
             Self::Help => "help",
+        }
+    }
+    pub fn kind(self) -> Option<&'static str> {
+        match self {
+            Self::VmPlan => Some("vm"),
+            Self::StoragePlan => Some("storage"),
+            Self::DatabasePlan => Some("database"),
+            Self::NetworkPlan => Some("network"),
+            _ => None,
         }
     }
     pub fn financial(self) -> bool {
@@ -55,6 +72,9 @@ impl Tool {
         if (agent == Agent::Finops || self.financial()) && !finance {
             return false;
         }
+        if self.kind().is_some() {
+            return agent == Agent::Cloud && inframesh_core::WRITE.contains(&role);
+        }
         if self == Self::ComputeDraft {
             return sandbox
                 && agent == Agent::Cloud
@@ -63,7 +83,11 @@ impl Tool {
         agent == Agent::Cloud || self.financial() || self == Self::Help
     }
 }
-const TOOLS: [(Tool, &str); 9] = [
+const TOOLS: [(Tool, &str); 13] = [
+    (Tool::VmPlan, "Plan creation of a virtual machine"),
+    (Tool::DatabasePlan, "Plan creation of a database"),
+    (Tool::StoragePlan, "Plan creation of object storage"),
+    (Tool::NetworkPlan, "Plan creation of a network"),
     (
         Tool::Inventory,
         "Count and list resources by provider and type",
@@ -166,6 +190,18 @@ fn mock(prompt: &str, agent: Agent, prior: Option<&Scope>) -> (Tool, Scope) {
             BudgetDraft
         } else {
             Budgets
+        }
+    } else if has(&["create ", "provision ", "deploy ", "plan "]) {
+        if has(&["database", "postgres", "cloud sql", "rds"]) {
+            DatabasePlan
+        } else if has(&["storage", "bucket", "s3"]) {
+            StoragePlan
+        } else if has(&["network", "vpc", "vnet"]) {
+            NetworkPlan
+        } else if has(&["vm", "virtual machine", "ec2", "compute engine"]) {
+            VmPlan
+        } else {
+            Help
         }
     } else if has(&["stop ", "start ", "shut down", "pause ", "resume "]) {
         ComputeDraft

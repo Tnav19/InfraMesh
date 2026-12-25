@@ -11,6 +11,7 @@ try {
   // Keep test writes away from the development API even when sharing the Next.js UI.
   await context.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/operations/stream")) return route.abort();
     const response = await route.fetch({
       url: "http://127.0.0.1:58081" + url.pathname + url.search,
     });
@@ -60,6 +61,18 @@ try {
   await tab.reload();
   await tab.getByText("First deployment").waitFor();
   if (process.env.TEST_AWS === "1") {
+    await click("Control plane");
+    await click("Application events");
+    await tab.getByText("No application events received.").waitFor();
+    await click("Reseller billing");
+    await tab.getByRole("button", {name:"Draft statement"}).waitFor();
+    await click("Recovery and IAM");
+    await tab.getByText("Sandbox simulation uses", {exact:false}).or(tab.getByText("Requires a configured service executor",{exact:false})).waitFor();
+    await click("Client portfolio");
+    await click("Refresh client portfolio");
+    await tab.getByRole("button",{name:"Open client"}).first().waitFor();
+    await click("Monitoring");
+    await tab.getByText("Add a connection in Cloud accounts to begin.").waitFor();
     await click("Cloud accounts");
     const marker = "UI-" + randomUUID();
     await tab.getByPlaceholder("Account name").fill(marker);
@@ -107,7 +120,7 @@ with psycopg.connect(os.environ["DATABASE_URL"],row_factory=dict_row) as db:
     await tab.getByText("db.t3.small").waitFor();
     await click("AI assistant");
     await click("Summarize cloud inventory");
-    await tab.getByText("I found 3 resources", { exact: false }).waitFor();
+    await tab.getByText("I found 11 resources", { exact: false }).waitFor();
     await click("FinOps agent");
     await click("Compare cloud costs over 30 days");
     await tab

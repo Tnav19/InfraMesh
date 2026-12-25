@@ -31,10 +31,10 @@ def reason(exc):
     return type(exc).__name__
 
 
-def assume(job, source):
+def assume(job, source, session_policy=POLICY):
     sts = source.client("sts", region_name=os.getenv("AWS_REGION","us-east-1"), config=CONFIG)
     params = dict(RoleArn=job["role_arn"], RoleSessionName="InfraMesh-"+str(job["id"]),
-                  DurationSeconds=3600, Policy=POLICY)
+                  DurationSeconds=3600, Policy=session_policy)
     # Refuse a role that trusts our principal without binding the tenant.
     for extra in ({}, {"ExternalId":str(uuid.uuid4())}):
         try:

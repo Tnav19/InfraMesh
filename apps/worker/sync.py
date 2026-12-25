@@ -105,9 +105,38 @@ def run_worker():
 
 
 
+def monitor():
+    while True:
+        try:
+            with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
+                db.execute("SET ROLE inframesh_sync")
+                db.execute("SELECT sample_control(%s)", (os.environ["APP_ENV"],))
+                if db.execute("SELECT name=%s FROM runtime_environment", (os.environ["APP_ENV"],)).fetchone()[0]:
+                    db.execute("DELETE FROM application_logs WHERE recorded < now()-interval '30 days'")
+                    db.execute("""DELETE FROM sandbox_archives a USING service_receipts s
+                        WHERE a.operation_id=s.operation_id AND s.completed < now()-interval '30 days'""")
+        except Exception as exc:
+            print("Monitoring retry", type(exc).__name__)
+        time.sleep(30)
+
+
+def collect_metrics():
+    from operations.monitoring import collect
+    while True:
+        try:
+            collect()
+        except Exception as exc:
+            print("Metrics retry", type(exc).__name__)
+        time.sleep(180)
+
+
 if __name__ == "__main__":
     from concurrent.futures import ThreadPoolExecutor
+    from operations import run
 
     concurrency = max(1, min(16, int(os.getenv("SYNC_CONCURRENCY", "3"))))
-    with ThreadPoolExecutor(max_workers=concurrency) as pool:
+    with ThreadPoolExecutor(max_workers=concurrency+3) as pool:
+        pool.submit(collect_metrics)
+        pool.submit(monitor)
+        pool.submit(run)
         list(pool.map(lambda _: run_worker(), range(concurrency)))

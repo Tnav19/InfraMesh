@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+cloud-catalog = { path = "../../crates/cloud-catalog" }
+orchestration = { path = "../../crates/orchestration" }
+policy = { path = "../../crates/policy" }
+futures-util = "0.3"
 ai = { path = "../../crates/ai" }
 inframesh-auth = { path = "../../crates/auth" }
 inframesh-core.workspace = true

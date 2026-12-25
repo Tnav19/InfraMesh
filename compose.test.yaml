@@ -52,6 +52,7 @@ services:
     build: *test-image
     depends_on: [backend]
     environment:
+      STACK_ENGINE: tofu
       APP_ENV: testing
       DATABASE_URL: postgres://postgres@db/postgres
       AWS_EC2_METADATA_DISABLED: "true"

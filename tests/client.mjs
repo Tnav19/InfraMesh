@@ -3,8 +3,8 @@ const base="http://127.0.0.1:58081/api/v1/", mail="http://127.0.0.1:58025/api/v1
 export function client(){
  const email=crypto.randomUUID()+"@example.com", password=crypto.randomUUID();
  let cookie="";
- async function call(path,method="GET",body,status=200,override){
- const res=await fetch(base+path,{method,headers:{"content-type":"application/json","x-inframesh":"1",cookie:override??cookie},body:JSON.stringify(body)});
+ async function call(path,method="GET",body,status=200,override,headers={}){
+ const res=await fetch(base+path,{method,headers:{"content-type":"application/json","x-inframesh":"1",cookie:override??cookie,...headers},body:JSON.stringify(body)});
  const text=await res.text();
  assert.equal(res.status,status,method+" "+path);
  const values=res.headers.getSetCookie();

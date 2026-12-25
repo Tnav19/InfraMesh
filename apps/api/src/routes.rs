@@ -65,7 +65,66 @@ pub(super) fn router(state: App) -> Router {
             axum::routing::delete(cloud::disconnect),
         )
         .route("/orgs/{id}/sync", post(cloud::sync))
-        .route("/orgs/{id}/resources", get(cloud::resources))
+        .route("/cloud/resource-types", get(cloud::control::types))
+        .route(
+            "/cloud/resource-types/{kind}/schema",
+            get(cloud::control::schema),
+        )
+        .route("/orgs/{id}/control", get(cloud::control::dashboard))
+        .route("/orgs/{id}/services", get(cloud::services::report))
+        .route(
+            "/orgs/{id}/resources/{resource}/services",
+            post(cloud::services::request),
+        )
+        .route(
+            "/orgs/{id}/resources/{resource}/events",
+            post(cloud::services::ingest),
+        )
+        .route("/orgs/{id}/statements", post(cloud::reseller::draft))
+        .route(
+            "/orgs/{id}/statements/{statement}",
+            patch(cloud::reseller::decide),
+        )
+        .route(
+            "/orgs/{id}/operations-center",
+            get(cloud::enterprise::overview),
+        )
+        .route(
+            "/orgs/{id}/resources/{resource}/rule",
+            patch(cloud::enterprise::save),
+        )
+        .route("/orgs/{id}/planner", post(cloud::enterprise::suggest))
+        .route(
+            "/orgs/{id}/cloud-accounts/{account}/access",
+            patch(cloud::control::grant),
+        )
+        .route(
+            "/orgs/{id}/resources",
+            get(cloud::resources).post(cloud::control::create),
+        )
+        .route(
+            "/orgs/{id}/resources/{resource}",
+            get(cloud::control::get_resource)
+                .patch(cloud::control::configure)
+                .delete(cloud::control::delete),
+        )
+        .route(
+            "/orgs/{id}/resources/{resource}/actions",
+            post(cloud::control::action),
+        )
+        .route(
+            "/orgs/{id}/resources/{resource}/metrics",
+            get(cloud::control::metrics),
+        )
+        .route(
+            "/orgs/{id}/resources/{resource}/logs",
+            get(cloud::control::logs),
+        )
+        .route("/orgs/{id}/operations/stream", get(cloud::control::stream))
+        .route(
+            "/orgs/{id}/operations/{operation}",
+            get(cloud::control::operation).patch(cloud::control::review),
+        )
         .route("/orgs/{id}/costs", get(cloud::costs))
         .route("/orgs/{id}", patch(rename).delete(delete_org))
         .route("/orgs/{id}/members", get(members))
