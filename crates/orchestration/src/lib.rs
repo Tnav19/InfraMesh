@@ -2,6 +2,7 @@
 pub fn allowed(state: &str, action: &str) -> bool {
     match action {
         "create" => state == "new",
+        "release" => state == "available",
         "stop" | "restart" => state == "running",
         "start" | "resize" => state == "stopped",
         "configure" | "delete" => matches!(state, "running" | "stopped" | "available"),

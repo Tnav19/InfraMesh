@@ -106,6 +106,7 @@ def run_worker():
 
 
 def monitor():
+    from operations.imports import publish
     while True:
         try:
             with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
@@ -113,6 +114,7 @@ def monitor():
                 db.execute("SELECT sample_control(%s)", (os.environ["APP_ENV"],))
                 if db.execute("SELECT name=%s FROM runtime_environment", (os.environ["APP_ENV"],)).fetchone()[0]:
                     db.execute("DELETE FROM application_logs WHERE recorded < now()-interval '30 days'")
+                    publish(db)
                     db.execute("""DELETE FROM sandbox_archives a USING service_receipts s
                         WHERE a.operation_id=s.operation_id AND s.completed < now()-interval '30 days'""")
         except Exception as exc:

@@ -74,7 +74,7 @@ pub async fn suggest(
     .ok_or(Error(400, "Could not plan this request"))?;
     let kind = plan.tool.kind().ok_or(Error(
         400,
-        "Ask to create a VM, database, network or object storage",
+        "Ask to create a VM, database, network, container, function or storage bucket",
     ))?;
     let (mut tx, _) = access(&a, &h, org, WRITE).await?;
     let options:Vec<Value>=sqlx::query_scalar("SELECT jsonb_build_object('connection_id',c.id,'provider',c.provider,'account',c.name,'region',region,'kind',t.kind,'profile',p.key,'monthly_cents',p.value::int) FROM cloud_connections c JOIN governance_policies g ON g.connection_id=c.id CROSS JOIN resource_types t CROSS JOIN LATERAL jsonb_each_text(t.profiles->c.provider) p CROSS JOIN LATERAL unnest(g.regions) region WHERE c.org_id=$1 AND t.kind=$2 AND ($3='' OR c.provider=$3) AND g.mode='provisioning' AND c.mock AND p.value::int<=g.max_cents ORDER BY p.value::int,c.name,region LIMIT 50").bind(org).bind(kind).bind(plan.scope.provider).fetch_all(&mut *tx).await?;

@@ -19,6 +19,9 @@ try {
     if (!$ready) { throw "Testing API did not start" }
     Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_providers.py }
     Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_operations.py }
+    Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_imports.py }
+    Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_releases.py }
+    Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_native.py }
     Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_services.py }
     Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_sync.py }
     Invoke-CloudTest { Get-Content -Raw tests/finops.sql | docker compose -f compose.test.yaml exec -T db psql -U postgres -v ON_ERROR_STOP=1 }
@@ -31,6 +34,11 @@ try {
         $env:TEST_AWS = "1"
         Invoke-CloudTest { node tests/workspace.mjs }
     } finally { Pop-Location }
+} catch {
+    docker compose -f compose.test.yaml logs --tail 250 backend db worker 2>&1 |
+        Select-String 'Database operation failed|ERROR:|Worker retry:|Monitoring retry|Operations retry' |
+        Select-Object -Last 10 | ForEach-Object { Write-Warning $_.Line }
+    throw
 } finally {
     docker compose -f compose.test.yaml down
     Remove-Item Env:TEST_SIGNING_KEY,Env:TEST_IDP_SECRET,Env:TEST_AWS -ErrorAction SilentlyContinue

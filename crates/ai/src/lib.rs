@@ -31,6 +31,8 @@ pub enum Tool {
     StoragePlan,
     DatabasePlan,
     NetworkPlan,
+    ContainerPlan,
+    FunctionPlan,
     Help,
 }
 
@@ -48,6 +50,8 @@ impl Tool {
             Self::VmPlan => "plan_vm",
             Self::StoragePlan => "plan_storage",
             Self::DatabasePlan => "plan_database",
+            Self::ContainerPlan => "plan_container",
+            Self::FunctionPlan => "plan_function",
             Self::NetworkPlan => "plan_network",
             Self::Help => "help",
         }
@@ -57,6 +61,8 @@ impl Tool {
             Self::VmPlan => Some("vm"),
             Self::StoragePlan => Some("storage"),
             Self::DatabasePlan => Some("database"),
+            Self::ContainerPlan => Some("container"),
+            Self::FunctionPlan => Some("function"),
             Self::NetworkPlan => Some("network"),
             _ => None,
         }
@@ -83,7 +89,12 @@ impl Tool {
         agent == Agent::Cloud || self.financial() || self == Self::Help
     }
 }
-const TOOLS: [(Tool, &str); 13] = [
+const TOOLS: [(Tool, &str); 15] = [
+    (
+        Tool::ContainerPlan,
+        "Plan a private container application deployment",
+    ),
+    (Tool::FunctionPlan, "Plan a serverless function deployment"),
     (Tool::VmPlan, "Plan creation of a virtual machine"),
     (Tool::DatabasePlan, "Plan creation of a database"),
     (Tool::StoragePlan, "Plan creation of object storage"),
@@ -192,7 +203,11 @@ fn mock(prompt: &str, agent: Agent, prior: Option<&Scope>) -> (Tool, Scope) {
             Budgets
         }
     } else if has(&["create ", "provision ", "deploy ", "plan "]) {
-        if has(&["database", "postgres", "cloud sql", "rds"]) {
+        if has(&["serverless", "function", "lambda"]) {
+            FunctionPlan
+        } else if has(&["container", "application", "cloud run", "fargate"]) {
+            ContainerPlan
+        } else if has(&["database", "postgres", "cloud sql", "rds"]) {
             DatabasePlan
         } else if has(&["storage", "bucket", "s3"]) {
             StoragePlan

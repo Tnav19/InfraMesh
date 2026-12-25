@@ -118,6 +118,13 @@ with psycopg.connect(os.environ["DATABASE_URL"],row_factory=dict_row) as db:
     await tab.getByText("t3.small", { exact: true }).waitFor();
     await tab.getByText("test-bucket").waitFor();
     await tab.getByText("db.t3.small").waitFor();
+    await click("Control plane");
+    await tab.getByText("Existing infrastructure", { exact: true }).waitFor();
+    await tab.getByLabel("Resource type").selectOption("container");
+    await tab.getByPlaceholder("registry.example/team/app@sha256:…").waitFor();
+    await tab.getByRole("button", { name: "Import", exact: true }).first().waitFor();
+    await click("Imported");
+    await tab.getByText("No matching resources.", { exact: true }).waitFor();
     await click("AI assistant");
     await click("Summarize cloud inventory");
     await tab.getByText("I found 11 resources", { exact: false }).waitFor();

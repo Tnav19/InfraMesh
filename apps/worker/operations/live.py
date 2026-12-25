@@ -7,6 +7,7 @@ import boto3
 from botocore.config import Config
 from providers import ROOT, Azure, Google
 from providers.aws import assume
+from . import imports
 
 CONFIG = Config(connect_timeout=5, read_timeout=30, retries={"total_max_attempts":1})
 
@@ -54,6 +55,12 @@ class AWS:
         rid=self.job["native_id"]
         typename=self.types[self.kind]
         def identified():
+            if self.job["plan"].get("adopted"):
+                require(self.identity==rid and re.fullmatch("i-[0-9a-f]{8,17}",rid))
+                vm=self.ec2.describe_instances(InstanceIds=[rid])["Reservations"][0]["Instances"][0]
+                require(vm["InstanceId"]==rid and vm["InstanceType"]==self.job["plan"]["inventory"]["kind"])
+                require(observe_only or vm["State"]["Name"]==self.job["plan"]["before"])
+                return True
             result=self.cc.get_resource(TypeName=typename,Identifier=rid)["ResourceDescription"]
             props=json.loads(result["Properties"])
             require(any(t.get("Key")=="InfraMeshId" and t.get("Value")==str(self.job["resource_id"]) for t in props.get("Tags",[])))
@@ -74,6 +81,27 @@ class AWS:
         else:
             require(self.kind=="vm")
             identified()
+            if action in ("resize","configure"):
+                plan=self.job["plan"]
+                require(not plan.get("adopted"))
+                def current():
+                    row=self.ec2.describe_instances(InstanceIds=[rid])["Reservations"][0]["Instances"][0]
+                    labels={t["Key"]:t["Value"] for t in row.get("Tags",[])}
+                    require(labels.get("InfraMeshId")==str(self.job["resource_id"]))
+                    return row,labels
+                row,_=current()
+                if not observe_only:
+                    if action=="resize":
+                        require(row["State"]["Name"]=="stopped")
+                        self.ec2.modify_instance_attribute(InstanceId=rid,InstanceType={"Value":plan["profile"]})
+                    else:
+                        require(plan["tags"] and all(k.startswith("im-") for k in plan["tags"]))
+                        self.ec2.create_tags(Resources=[rid],Tags=[{"Key":k,"Value":v} for k,v in plan["tags"].items()])
+                def changed():
+                    vm,tags=current()
+                    return vm["InstanceType"]==plan["profile"] if action=="resize" else plan["tags"].items()<=tags.items()
+                wait_until(changed)
+                return rid
             if not observe_only:
                 {"start":self.ec2.start_instances,"stop":self.ec2.stop_instances,
                  "restart":self.ec2.reboot_instances}[action](InstanceIds=[rid])
@@ -104,6 +132,9 @@ class Rest:
         self.name="im"+job["resource_id"].hex[:20]
         p=job["plan"]
         kind,region=p["kind"],p["region"]
+        if p.get("adopted"):
+            self.url,self.query=imports.address(job,reader)
+            return
         if self.azure:
             group=quote(profile["resource_group"],safe="")
             require(re.fullmatch("[a-zA-Z0-9_-]+",group))
@@ -169,6 +200,8 @@ class Rest:
         return r.json() if r.content else {}
 
     def verify_owner(self,resource):
+        if self.job["plan"].get("adopted"):
+            return imports.verify_rest(self.job,self.identity,resource)
         marker=self.job["resource_id"].hex
         kind=self.job["plan"]["kind"]
         if self.azure:
@@ -196,6 +229,24 @@ class Rest:
                     self.call("POST",self.collection+param,self.body)
             elif action=="delete":
                 self.call("DELETE",self.url+self.query)
+            elif action in ("resize","configure"):
+                require(kind=="vm" and not self.job["plan"].get("adopted"))
+                plan=self.job["plan"]
+                if action=="resize":
+                    if self.azure:
+                        power=self.call("GET",self.url+"/instanceView"+self.query)
+                        require(any(s["code"]=="PowerState/deallocated" for s in power["statuses"]))
+                        self.call("PATCH",self.url+self.query,{"properties":{"hardwareProfile":{"vmSize":plan["profile"]}}})
+                    else:
+                        require(before["status"]=="TERMINATED")
+                        zone=before["zone"].split("/")[-1]
+                        self.call("POST",self.url+"/setMachineType",{"machineType":"zones/"+zone+"/machineTypes/"+plan["profile"]})
+                else:
+                    require(plan["tags"] and all(k.startswith("im-") for k in plan["tags"]))
+                    if self.azure:
+                        self.call("PATCH",self.url+self.query,{"tags":{**before["tags"],**plan["tags"]}})
+                    else:
+                        self.call("POST",self.url+"/setLabels",{"labels":{**before["labels"],**plan["tags"]},"labelFingerprint":before["labelFingerprint"]})
             else:
                 require(kind=="vm")
                 verb={"start":"start","stop":"deallocate" if self.azure else "stop","restart":"restart" if self.azure else "reset"}[action]
@@ -209,6 +260,13 @@ class Rest:
             if resource is None:
                 return False
             self.verify_owner(resource)
+            if action=="configure":
+                return self.job["plan"]["tags"].items()<=resource.get("tags" if self.azure else "labels",{}).items()
+            if action=="resize":
+                if self.azure:
+                    props=resource["properties"]
+                    return props["hardwareProfile"]["vmSize"]==self.job["plan"]["profile"] and props.get("provisioningState")=="Succeeded"
+                return resource["machineType"].split("/")[-1]==self.job["plan"]["profile"] and resource["status"]=="TERMINATED"
             if self.azure:
                 prop=resource.get("properties",{})
                 if prop.get("provisioningState") in ("Failed","Canceled"):
@@ -228,17 +286,25 @@ class Rest:
 
 def adapter(job):
     folder=ROOT/str(job["link_id"])
-    config=json.loads((folder/"management.json").read_text(encoding="utf-8-sig"))
+    config,_=imports.read_profile(job,job["plan"]["deployment_revision"])
     require(config["provider"]==job["provider"] and str(job["org_id"])==config["org_id"])
     scope=config["accounts"][job["account"]]
     p=job["plan"]
     require(job["action"] in scope["actions"])
-    profile=scope["profiles"][p["region"]][p["kind"]][p["profile"]]
-    if job["action"] != "delete":
+    identity=imports.bound_id(job,scope) if p.get("adopted") else None
+    profile={"properties":{}} if identity else scope["profiles"][p["region"]][p["kind"]][p["profile"]]
+    if p.get("variant"):
+        profile=profile["variants"][p["variant"]]
+        require(profile["parameters"]==p["parameters"])
+    if not identity and job["action"] != "delete":
         require(profile["monthly_cents"] == p["monthly_cents"])
     if job["provider"]=="AWS":
-        return AWS(job,scope,profile)
+        client=AWS(job,scope,profile)
+        client.identity=identity
+        return client
     require("client_secret" not in config)
     reader={"Azure":Azure,"GCP":Google}[job["provider"]](job,config,folder/"subject.jwt")
     reader.verify()
-    return Rest(job,reader,profile)
+    client=Rest(job,reader,profile)
+    client.identity=identity
+    return client

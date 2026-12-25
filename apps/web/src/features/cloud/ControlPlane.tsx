@@ -9,6 +9,14 @@ import type { Org } from "../workspace/model";
 import { fields } from "@/lib/forms";
 import OperationsCenter from "./OperationsCenter";
 import ServiceDesk from "./ServiceDesk";
+import Imports from "./Imports";
+import {
+  Releases,
+  WorkloadFields,
+  deployment,
+  workload,
+  type Workload,
+} from "./Releases";
 type Catalog = {
   kind: string;
   category: string;
@@ -23,6 +31,13 @@ type Policy = {
   max_cents: number;
 };
 type Account = {
+  choices: {
+    region: string;
+    kind: string;
+    profile: string;
+    variant: string;
+    parameters: Record<string, string | number | boolean>;
+  }[];
   id: string;
   provider: string;
   name: string;
@@ -58,6 +73,11 @@ type Op = {
     principal?: string;
     archive?: string;
     source_id?: string;
+    adopted?: string;
+    deployment_revision?: string;
+    workload?: Workload;
+    variant?: string;
+    parameters?: Record<string, string | number | boolean>;
   };
 };
 type Data = {
@@ -77,6 +97,8 @@ const names: Record<string, string> = {
   network: "Network",
   storage: "Object storage",
   database: "Database",
+  function: "Serverless function",
+  container: "Container application",
 };
 
 export default function ControlPlane({
@@ -158,11 +180,19 @@ export default function ControlPlane({
     );
   }
   const policy = current?.policy;
+  const [location, locate] = useState("");
+  const region = policy?.regions.includes(location)
+    ? location
+    : policy?.regions[0];
   const profiles = current && entry ? entry.profiles[current.provider] : {};
   const chosen = Object.hasOwn(profiles, profile)
     ? profile
     : Object.keys(profiles)[0];
   const canWrite = !!current && (current.mock || data?.live_enabled);
+  const choices =
+    current?.choices?.filter(
+      (c) => c.kind === kind && c.profile === chosen && c.region === region,
+    ) ?? [];
   const resources =
     data?.resources.filter((r) => r.connection_id === current?.id) ?? [];
   return (
@@ -352,6 +382,19 @@ export default function ControlPlane({
               </details>
             )}
           </Card>
+          <Imports
+            key={current.id}
+            base={base}
+            account={current.id}
+            revision={revision}
+            admin={org.permissions.admin}
+            operate={
+              !!canWrite &&
+              org.permissions.write &&
+              ["operations", "provisioning"].includes(policy?.mode ?? "")
+            }
+            request={request}
+          />
           {entry && (
             <Card className={panel}>
               <h2 className="text-lg font-semibold">Create a resource</h2>
@@ -366,7 +409,9 @@ export default function ControlPlane({
                     profile: chosen,
                     name: v.name,
                     region: v.region,
+                    ...(v.variant ? { variant: v.variant } : {}),
                     stack: !!v.stack,
+                    ...(deployment(kind) ? { workload: workload(v) } : {}),
                     ...(point ? { recovery_point: point } : {}),
                     ...(v.dependency ? { depends_on: v.dependency } : {}),
                   });
@@ -403,7 +448,13 @@ export default function ControlPlane({
                 </label>
                 <label>
                   Region
-                  <select className={input} required name="region">
+                  <select
+                    className={input}
+                    required
+                    name="region"
+                    value={region ?? ""}
+                    onChange={(e) => locate(e.target.value)}
+                  >
                     {policy?.regions.map((r) => (
                       <option key={r}>{r}</option>
                     ))}
@@ -421,24 +472,50 @@ export default function ControlPlane({
                     ))}
                   </select>
                 </label>
-                <label>
-                  Wait for resource
-                  <select className={input} name="dependency">
-                    <option value="">No dependency</option>
-                    {resources.map((r) => (
-                      <option value={r.id} key={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="rounded-lg bg-indigo-50 p-3">
-                  <strong>{usd(profiles[chosen])} / month</strong>
-                  <p>Illustrative estimate, excluding usage and taxes.</p>
-                </div>
-                <label>
-                  <input name="stack" type="checkbox" /> Track as stack
-                </label>
+                {deployment(kind) ? (
+                  <WorkloadFields base={profiles[chosen]} />
+                ) : (
+                  <>
+                    {!!choices.length && (
+                      <label className="col-span-full">
+                        Deployment configuration
+                        <select
+                          key={current.id + region + chosen}
+                          name="variant"
+                          className={input}
+                        >
+                          <option value="">Default profile</option>
+                          {choices.map((c) => (
+                            <option key={c.variant} value={c.variant}>
+                              {c.variant} ·{" "}
+                              {Object.entries(c.parameters)
+                                .map(([k, v]) => k + " " + String(v))
+                                .join(" · ")}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <label>
+                      Wait for resource
+                      <select className={input} name="dependency">
+                        <option value="">No dependency</option>
+                        {resources.map((r) => (
+                          <option value={r.id} key={r.id}>
+                            {r.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="rounded-lg bg-indigo-50 p-3">
+                      <strong>{usd(profiles[chosen])} / month</strong>
+                      <p>Illustrative estimate, excluding usage and taxes.</p>
+                    </div>
+                    <label>
+                      <input name="stack" type="checkbox" /> Track as stack
+                    </label>
+                  </>
+                )}
                 {point && (
                   <div className="col-span-full break-all">
                     Configuration recovery · {point}{" "}
@@ -553,57 +630,73 @@ export default function ControlPlane({
                       </Button>
                     )}
                   </div>
-                  {current.mock && change && (
-                    <form
-                      className="flex flex-wrap gap-2"
-                      onSubmit={(e) => {
-                        const v = fields(e);
-                        void request("/resources/" + r.id, "PATCH", {
-                          tags: { ...r.tags, [String(v.key)]: v.value },
-                        });
-                      }}
-                    >
-                      <Input
-                        className="max-w-44"
-                        required
-                        name="key"
-                        placeholder="Tag key"
-                      />
-                      <Input
-                        className="max-w-44"
-                        name="value"
-                        required
-                        placeholder="Value"
-                      />
-                      <Button type="submit" variant="outline" disabled={busy}>
-                        Request tag
-                      </Button>
-                    </form>
+                  {deployment(r.kind) && (
+                    <Releases
+                      base={base}
+                      id={r.id}
+                      change={!!change}
+                      request={request}
+                    />
                   )}
-                  {change && current.mock && type && r.state === "stopped" && (
-                    <form
-                      className="flex gap-2"
-                      onSubmit={(e) => {
-                        const v = fields(e);
-                        void request(
-                          "/resources/" + r.id + "/actions",
-                          "POST",
-                          { action: "resize", profile: v.profile },
-                        );
-                      }}
-                    >
-                      <select name="profile" aria-label="New profile">
-                        {Object.keys(type.profiles[current.provider])
-                          .filter((p) => p !== r.profile)
-                          .map((p) => (
-                            <option key={p}>{p}</option>
-                          ))}
-                      </select>
-                      <Button type="submit" disabled={busy}>
-                        Request resize
-                      </Button>
-                    </form>
-                  )}
+                  {(current.mock || r.kind === "vm") &&
+                    change &&
+                    !deployment(r.kind) && (
+                      <form
+                        className="flex flex-wrap gap-2"
+                        onSubmit={(e) => {
+                          const v = fields(e);
+                          void request("/resources/" + r.id, "PATCH", {
+                            tags: { ...r.tags, [String(v.key)]: v.value },
+                          });
+                        }}
+                      >
+                        <Input
+                          className="max-w-44"
+                          required
+                          name="key"
+                          placeholder={current.mock ? "Tag key" : "im-team"}
+                          pattern={
+                            current.mock ? undefined : "im-[a-z0-9\\x2d]+"
+                          }
+                        />
+                        <Input
+                          className="max-w-44"
+                          name="value"
+                          required
+                          placeholder="Value"
+                        />
+                        <Button type="submit" variant="outline" disabled={busy}>
+                          Request tag
+                        </Button>
+                      </form>
+                    )}
+                  {change &&
+                    type &&
+                    r.kind === "vm" &&
+                    r.state === "stopped" && (
+                      <form
+                        className="flex gap-2"
+                        onSubmit={(e) => {
+                          const v = fields(e);
+                          void request(
+                            "/resources/" + r.id + "/actions",
+                            "POST",
+                            { action: "resize", profile: v.profile },
+                          );
+                        }}
+                      >
+                        <select name="profile" aria-label="New profile">
+                          {Object.keys(type.profiles[current.provider])
+                            .filter((p) => p !== r.profile)
+                            .map((p) => (
+                              <option key={p}>{p}</option>
+                            ))}
+                        </select>
+                        <Button type="submit" disabled={busy}>
+                          Request resize
+                        </Button>
+                      </form>
+                    )}
                 </section>
               );
             })}
@@ -643,7 +736,30 @@ export default function ControlPlane({
                   }{" "}
                   · {o.plan.kind} · {o.resource_id}
                 </p>
+                {o.plan.adopted && <p>Existing VM · {o.plan.adopted}</p>}
+                {o.plan.deployment_revision && (
+                  <p className="break-all">
+                    Deployment revision · {o.plan.deployment_revision}
+                  </p>
+                )}
                 {o.plan.depends_on && <p>Requires {o.plan.depends_on}</p>}
+                {o.plan.workload && (
+                  <div className="break-all">
+                    Artifact {o.plan.workload.artifact} · Private 10.
+                    {o.plan.workload.network}.0.0/16 · Port{" "}
+                    {o.plan.workload.port} · {o.plan.workload.replicas} replicas
+                    · Database {o.plan.workload.database} · Backup retention{" "}
+                    {o.plan.workload.backup_days} days
+                  </div>
+                )}
+                {o.plan.variant && (
+                  <p>
+                    {o.plan.variant} ·{" "}
+                    {Object.entries(o.plan.parameters ?? {})
+                      .map(([k, v]) => k + " " + String(v))
+                      .join(" · ")}
+                  </p>
+                )}
                 {o.plan.principal && (
                   <p>Reader membership · {o.plan.principal}</p>
                 )}

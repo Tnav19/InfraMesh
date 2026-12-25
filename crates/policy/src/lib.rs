@@ -4,7 +4,7 @@ pub fn allows(mode: &str, action: &str) -> bool {
         "operations" => matches!(action, "start" | "stop" | "restart"),
         "provisioning" => matches!(
             action,
-            "create" | "configure" | "resize" | "delete" | "start" | "stop" | "restart"
+            "create" | "release" | "configure" | "resize" | "delete" | "start" | "stop" | "restart"
         ),
         _ => false,
     }

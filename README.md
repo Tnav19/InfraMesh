@@ -1,5 +1,9 @@
 # InfraMesh
 
+See [application releases and production gates](docs/releases.md) for the container and function workflow, provider requirements, recovery limits and mock test procedure.
+
+See [existing resource imports](docs/imports.md) for inventory adoption, drift review, power permissions and versioned deployment choices.
+
 The [operations center](docs/operations-center.md) covers monitoring, stack tracking, configuration backups, governance, AI planning and client management.
 
 See the [resource control plane guide](docs/control-plane.md) for supported operations, sandbox approvals, deployment boundaries and test instructions.

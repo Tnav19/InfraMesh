@@ -1,8 +1,10 @@
 use super::*;
+pub mod adoption;
 mod connections;
 pub mod control;
 pub mod enterprise;
 mod inventory;
+pub mod releases;
 pub mod reseller;
 pub mod services;
 pub use connections::*;

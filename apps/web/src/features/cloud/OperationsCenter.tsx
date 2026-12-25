@@ -4,7 +4,9 @@ import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { WorkloadFields, deployment, workload } from "./Releases";
 import type { Org } from "../workspace/model";
+import type { Turn } from "../assistant/model";
 type Resource = {
   id: string;
   name: string;
@@ -91,6 +93,13 @@ export default function OperationsCenter({
   const [suggestions, show] = useState<Option[]>(),
     [pending, busy] = useState(false);
   const base = "orgs/" + org.id;
+  const [option, chooseOption] = useState(0);
+  const [review, setReview] = useState<{
+    target: Option;
+    tenant: string;
+    turn: Turn;
+  }>();
+  const target = suggestions?.[option];
   useEffect(() => {
     let active = true;
     api<Center>(base + "/operations-center")
@@ -329,6 +338,8 @@ export default function OperationsCenter({
               onSubmit={(e) => {
                 e.preventDefault();
                 const message = new FormData(e.currentTarget).get("message");
+                chooseOption(0);
+                setReview(undefined);
                 show(undefined);
                 void action(async () =>
                   show(
@@ -371,12 +382,16 @@ export default function OperationsCenter({
                       region,
                       profile,
                       name: v.get("name"),
-                      stack: true,
+                      ...(deployment(kind)
+                        ? { workload: workload(Object.fromEntries(v)) }
+                        : { stack: true }),
                     });
                   }}
                 >
                   <select
                     aria-label="Proposed target"
+                    disabled={pending}
+                    onChange={(e) => chooseOption(Number(e.target.value))}
                     className={input}
                     name="option"
                   >
@@ -388,8 +403,67 @@ export default function OperationsCenter({
                       </option>
                     ))}
                   </select>
+                  {deployment(
+                    suggestions[option]?.kind ?? suggestions[0].kind,
+                  ) && (
+                    <WorkloadFields
+                      base={
+                        (suggestions[option] ?? suggestions[0]).monthly_cents
+                      }
+                    />
+                  )}
+                  {org.permissions.finance && target && (
+                    <div className="space-y-2 text-sm">
+                      <Button
+                        type="button"
+                        disabled={pending}
+                        variant="outline"
+                        onClick={() =>
+                          void action(async () => {
+                            setReview(undefined);
+                            const { response } = await api<{ response: Turn }>(
+                              base + "/agents/chat",
+                              "POST",
+                              {
+                                agent: "finops",
+                                message:
+                                  "Compare " +
+                                  target.provider +
+                                  " costs over 30 days",
+                              },
+                            );
+                            if (
+                              response.tool !== "costs" ||
+                              response.scope.provider !== target.provider ||
+                              response.scope.days !== 30
+                            )
+                              throw new Error(
+                                "FinOps did not return the requested provider and period.",
+                              );
+                            setReview({ target, tenant: base, turn: response });
+                          })
+                        }
+                      >
+                        Review {target.provider} spend with FinOps
+                      </Button>
+                      {review?.target === target && review.tenant === base && (
+                        <Card className="p-3" aria-live="polite">
+                          <strong>
+                            Organization-wide {target.provider} spend · Previous
+                            30 days
+                          </strong>
+                          <p>{review.turn.message}</p>
+                          {review.turn.lines.map((line, i) => (
+                            <p key={i}>{line}</p>
+                          ))}
+                        </Card>
+                      )}
+                    </div>
+                  )}
                   <Input required name="name" placeholder="Resource name" />
-                  <Button type="submit">Request independent review</Button>
+                  <Button disabled={pending} type="submit">
+                    Request independent review
+                  </Button>
                 </form>
               ))}
           </>

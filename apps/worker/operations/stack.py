@@ -8,7 +8,7 @@ from pathlib import Path
 
 def render(plan):
     spec = {key: plan.get(key) for key in (
-        "connection_id", "kind", "name", "region", "profile", "depends_on", "recovery_point", "stack"
+        "connection_id", "kind", "name", "region", "profile", "depends_on", "recovery_point", "stack", "variant"
     )}
     for value in spec.values():
         if value is not None and type(value) not in (str, bool):

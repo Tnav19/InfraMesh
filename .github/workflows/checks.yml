@@ -15,6 +15,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check inventory acceptance logic with fixtures
+        run: bun test tests/authorized-inventory.test.mjs
       - name: Validate dashboard
         working-directory: apps/web
         run: |

@@ -71,6 +71,18 @@ pub(super) fn router(state: App) -> Router {
             get(cloud::control::schema),
         )
         .route("/orgs/{id}/control", get(cloud::control::dashboard))
+        .route(
+            "/orgs/{id}/resources/{resource}/releases",
+            get(cloud::releases::history),
+        )
+        .route(
+            "/orgs/{id}/cloud-accounts/{account}/imports",
+            get(cloud::adoption::list).post(cloud::adoption::adopt),
+        )
+        .route(
+            "/orgs/{id}/imports/{resource}",
+            patch(cloud::adoption::accept).delete(cloud::adoption::release),
+        )
         .route("/orgs/{id}/services", get(cloud::services::report))
         .route(
             "/orgs/{id}/resources/{resource}/services",

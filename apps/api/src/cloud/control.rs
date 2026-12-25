@@ -15,7 +15,7 @@ pub(super) fn live_enabled() -> bool {
 
 pub async fn types(State(a): State<App>, h: HeaderMap) -> Api {
     user(&a, &h).await?;
-    let rows:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(t)||jsonb_build_object('capabilities',(SELECT jsonb_object_agg(action,live) FROM resource_capabilities WHERE kind=t.kind)) FROM resource_types t ORDER BY kind").fetch_all(&a.db).await?;
+    let rows:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(t)||jsonb_build_object('capabilities',(SELECT jsonb_object_agg(action,live) FROM resource_capabilities WHERE kind=t.kind)) FROM resource_types t WHERE kind<>'inventory' ORDER BY kind").fetch_all(&a.db).await?;
     Ok(Json(json!(rows)))
 }
 pub async fn schema(State(a): State<App>, h: HeaderMap, Path(kind): Path<String>) -> Api {
@@ -23,7 +23,7 @@ pub async fn schema(State(a): State<App>, h: HeaderMap, Path(kind): Path<String>
     let row:Value=sqlx::query_scalar("SELECT to_jsonb(t)||jsonb_build_object('capabilities',(SELECT jsonb_object_agg(action,live) FROM resource_capabilities WHERE kind=t.kind)) FROM resource_types t WHERE kind=$1").bind(&kind).fetch_one(&a.db).await?;
     Ok(Json(
         json!({"type":"object","additionalProperties":false,"required":["connection_id","kind","name","region","profile"],
- "properties":{"connection_id":{"type":"string","format":"uuid"},"kind":{"const":kind},"name":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,46}[a-z0-9]$"},"region":{"type":"string"},"profile":{"type":"string"},"depends_on":{"type":"string","format":"uuid"}},"catalog":row}),
+ "properties":{"connection_id":{"type":"string","format":"uuid"},"kind":{"const":kind},"name":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,46}[a-z0-9]$"},"region":{"type":"string"},"variant":{"type":"string"},"profile":{"type":"string"},"depends_on":{"type":"string","format":"uuid"}},"catalog":row}),
     ))
 }
 
@@ -74,8 +74,8 @@ pub async fn dashboard(State(a): State<App>, h: HeaderMap, Path(org): Path<Uuid>
     let uid = user(&a, &h).await?;
     let (mut tx, _) = access(&a, &h, org, MEMBER).await?;
     let data:Value=sqlx::query_scalar("SELECT jsonb_build_object('live_enabled',$3::boolean,
- 'accounts',coalesce((SELECT jsonb_agg(jsonb_build_object('id',c.id,'provider',c.provider,'name',c.name,'account',c.account,'mock',c.mock,'policy',to_jsonb(p)) ORDER BY c.name) FROM cloud_connections c LEFT JOIN governance_policies p ON c.id=p.connection_id WHERE c.org_id=$1),'[]'),
- 'resources',coalesce((SELECT jsonb_agg(x) FROM (SELECT * FROM managed_resources WHERE org_id=$1 AND state NOT IN ('deleted','requested') ORDER BY created_at DESC LIMIT 200)x),'[]'),
+ 'accounts',coalesce((SELECT jsonb_agg(jsonb_build_object('id',c.id,'provider',c.provider,'name',c.name,'account',c.account,'mock',c.mock,'choices',coalesce((SELECT choices FROM deployment_revisions WHERE connection_id=c.id),'[]'),'policy',to_jsonb(p)) ORDER BY c.name) FROM cloud_connections c LEFT JOIN governance_policies p ON c.id=p.connection_id WHERE c.org_id=$1),'[]'),
+ 'resources',coalesce((SELECT jsonb_agg(x) FROM (SELECT * FROM managed_resources WHERE org_id=$1 AND imported IS NULL AND state NOT IN ('deleted','requested') ORDER BY created_at DESC LIMIT 200)x),'[]'),
  'operations',coalesce((SELECT jsonb_agg(x) FROM (SELECT id,status,action,plan,resource_id,created_at,requester=$2 AS mine,result FROM cloud_operations WHERE org_id=$1 ORDER BY created_at DESC LIMIT 100)x),'[]'))").bind(org).bind(uid).bind(live_enabled()).fetch_one(&mut *tx).await?;
     tx.commit().await?;
     Ok(Json(data))
@@ -94,6 +94,9 @@ pub struct RequestPlan {
     depends_on: Option<Uuid>,
     recovery_point: Option<Uuid>,
     stack: bool,
+    variant: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workload: Option<releases::Workload>,
 }
 
 pub async fn create(
@@ -126,7 +129,10 @@ pub async fn action(
     Json(mut q): Json<RequestPlan>,
 ) -> Api {
     let act = q.action.take().ok_or(INVALID_PLAN)?;
-    if !matches!(act.as_str(), "start" | "stop" | "restart" | "resize") {
+    if !matches!(
+        act.as_str(),
+        "start" | "stop" | "restart" | "resize" | "release"
+    ) {
         return Err(INVALID_PLAN);
     }
     submit(a, h, org, Some(id), &act, q).await
@@ -199,6 +205,17 @@ async fn submit(
             0,
         )
     };
+    let application = matches!(kind.as_str(), "container" | "function");
+    if q.workload.is_some() != (application && action != "delete")
+        || application
+            && (q.variant.is_some()
+                || q.recovery_point.is_some()
+                || q.depends_on.is_some()
+                || q.stack)
+        || q.workload.as_ref().is_some_and(|w| !w.validate())
+    {
+        return Err(INVALID_PLAN);
+    }
     if action != "create" && (q.stack || q.recovery_point.is_some()) {
         return Err(INVALID_PLAN);
     }
@@ -219,6 +236,17 @@ async fn submit(
     }
     let (provider,mock,mode,regions,cap,quota,revision):(String,bool,String,Vec<String>,i64,i32,i64)=sqlx::query_as(
  "SELECT c.provider,c.mock,p.mode,p.regions,p.max_cents,p.max_resources,p.revision FROM cloud_connections c JOIN governance_policies p ON p.connection_id=c.id WHERE c.id=$1 AND c.org_id=$2 FOR SHARE OF p").bind(account).bind(org).fetch_optional(&mut *tx).await?.ok_or(DENIED)?;
+    let mut parameters = Value::Null;
+    if application && !mock && var("ALLOW_PROVIDER_STACKS").as_deref() != Ok("true") {
+        return Err(DENIED);
+    }
+    if let Some(ref option) = q.variant {
+        if action != "create" || !cloud_catalog::label(option) {
+            return Err(INVALID_PLAN);
+        }
+        parameters=sqlx::query_scalar("SELECT item->'parameters' FROM deployment_revisions d CROSS JOIN LATERAL jsonb_array_elements(choices) item WHERE d.connection_id=$1 AND item->>'region'=$2 AND item->>'kind'=$3 AND item->>'profile'=$4 AND item->>'variant'=$5 FOR SHARE OF d")
+        .bind(account).bind(&region).bind(&kind).bind(&profile).bind(option).fetch_optional(&mut *tx).await?.ok_or(INVALID_PLAN)?;
+    }
     let mut source = None;
     if let Some(point) = q.recovery_point {
         let snapshot:Value=sqlx::query_scalar("SELECT snapshot FROM recovery_points WHERE org_id=$1 AND id=$2 AND captured>now()-interval '30 days'").bind(org).bind(point).fetch_one(&mut *tx).await?;
@@ -235,9 +263,26 @@ async fn submit(
     if !orchestration::allowed(&state, action) || !regions.contains(&region) {
         return Err(UNAVAILABLE);
     }
-    let cents = cloud_catalog::estimate(&profiles, &provider, &profile).ok_or(INVALID_PLAN)?;
-    if matches!(action, "create" | "resize") {
-        let (count,total):(i64,i64)=sqlx::query_as("SELECT count(*),coalesce(sum(greatest(r.cents,(o.plan->>'monthly_cents')::bigint)),0)::bigint FROM managed_resources r LEFT JOIN cloud_operations o ON o.resource_id=r.id AND o.status IN ('pending','queued','running','reconcile') WHERE r.org_id=$1 AND r.connection_id=$2 AND r.state<>'deleted'").bind(org).bind(account).fetch_one(&mut *tx).await?;
+    let imported = id.is_some()
+        && sqlx::query_scalar::<_, bool>(
+            "SELECT imported IS NOT NULL FROM managed_resources WHERE org_id=$1 AND id=$2",
+        )
+        .bind(org)
+        .bind(rid)
+        .fetch_one(&mut *tx)
+        .await?;
+    let cents = if imported {
+        if !matches!(action, "start" | "stop") {
+            return Err(UNAVAILABLE);
+        }
+        previous
+    } else {
+        cloud_catalog::estimate(&profiles, &provider, &profile).ok_or(INVALID_PLAN)?
+    };
+    let cents = q.workload.as_ref().map_or(cents, |w| w.estimate(cents));
+    let assessments = q.workload.as_ref().map(|w| w.review(cents));
+    if matches!(action, "create" | "resize" | "release") {
+        let (count,total):(i64,i64)=sqlx::query_as("SELECT count(*),coalesce(sum(greatest(r.cents,(o.plan->>'monthly_cents')::bigint)),0)::bigint FROM managed_resources r LEFT JOIN cloud_operations o ON o.resource_id=r.id AND o.status IN ('pending','queued','running','reconcile') WHERE r.org_id=$1 AND r.connection_id=$2 AND r.imported IS NULL AND r.state<>'deleted'").bind(org).bind(account).fetch_one(&mut *tx).await?;
         if !policy::fits(
             count + i64::from(id.is_none()),
             total - previous + cents,
@@ -260,10 +305,10 @@ async fn submit(
         }
     }
     if action=="delete" && sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT FROM resource_dependencies d JOIN managed_resources m ON m.id=d.resource_id WHERE d.depends_on=$1 AND m.state<>'deleted')").bind(rid).fetch_one(&mut *tx).await? {return Err(Error(409,"Remove dependent resources first"))}
-    let plan = json!({"stack":q.stack,"recovery_point":q.recovery_point,"source":source,"provider":provider,"connection_id":account,"kind":kind,"name":name,"region":region,"profile":profile,"mock":mock,"before":state,"monthly_cents":if action=="delete"{0}else{cents},"tags":tags,"depends_on":q.depends_on});
+    let plan = json!({"workload":q.workload,"assessments":assessments,"variant":q.variant,"parameters":parameters,"stack":q.stack,"recovery_point":q.recovery_point,"source":source,"provider":provider,"connection_id":account,"kind":kind,"name":name,"region":region,"profile":profile,"mock":mock,"before":state,"monthly_cents":if action=="delete"{0}else{cents},"tags":tags,"depends_on":q.depends_on});
     let op:Uuid=sqlx::query_scalar("INSERT INTO cloud_operations(org_id,resource_id,requester,request_key,request_hash,action,plan,baseline,policy_revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id").bind(org).bind(rid).bind(uid).bind(key).bind(hash).bind(action).bind(&plan).bind(version).bind(revision).fetch_one(&mut *tx).await?;
     if q.stack {
-        let document = json!({"terraform":{"required_version":">= 1.4.0"},"resource":{"terraform_data":{"inframesh":{"input":{"connection_id":account,"kind":kind,"name":name,"region":region,"profile":profile,"depends_on":q.depends_on,"recovery_point":q.recovery_point,"stack":true}}}}});
+        let document = json!({"terraform":{"required_version":">= 1.4.0"},"resource":{"terraform_data":{"inframesh":{"input":{"variant":q.variant,"connection_id":account,"kind":kind,"name":name,"region":region,"profile":profile,"depends_on":q.depends_on,"recovery_point":q.recovery_point,"stack":true}}}}});
         sqlx::query(
             "INSERT INTO infrastructure_stacks(org_id,operation_id,document) VALUES($1,$2,$3)",
         )

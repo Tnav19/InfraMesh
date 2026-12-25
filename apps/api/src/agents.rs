@@ -191,7 +191,7 @@ async fn run(tx: &mut Tx, id: Uuid, plan: &Plan) -> Api<Value> {
  }
  Tool::BudgetDraft=>{draft=Some("budget");"Choose a scope, amount and alert percentage below. A second administrator must approve the exact budget before it takes effect.".into()}
  Tool::ComputeDraft=>{draft=Some("compute");"Choose a sandbox compute resource and operation below. This simulation affects inventory only and requires separate approval.".into()}
- Tool::VmPlan|Tool::StoragePlan|Tool::DatabasePlan|Tool::NetworkPlan=>format!("Open Control plane and use Plan with AI for a {} cost comparison across {all}. Review the target and request independent approval.",plan.tool.kind().unwrap_or_default()),
+ Tool::VmPlan|Tool::StoragePlan|Tool::DatabasePlan|Tool::NetworkPlan|Tool::ContainerPlan|Tool::FunctionPlan=>format!("Open Control plane and use Plan with AI for a {} cost comparison across {all}. Review the target and request independent approval.",plan.tool.kind().unwrap_or_default()),
  Tool::Help=>"I can summarize inventory and sync health. Finance roles can compare spend, review idle resources and propose budgets. I cannot approve requests or change live cloud resources.".into()
  };
     Ok(

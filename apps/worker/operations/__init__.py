@@ -4,7 +4,7 @@ import time
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
-from . import live, services
+from . import live, services, releases
 from .stack import materialize
 
 def claim(db):
@@ -44,6 +44,14 @@ def apply(db,item):
     plan,action = item["plan"],item["action"]
     if plan.get("service"):
         return services.execute(db,item,permitted,finish)
+    if plan["kind"] in ("container","function"):
+        if action=="delete":
+            row=db.execute("""SELECT plan FROM cloud_operations WHERE resource_id=%s AND status='succeeded'
+                 AND action IN ('create','release') ORDER BY created_at DESC LIMIT 1""",(item["resource_id"],)).fetchone()
+            if not row:
+                return finish(db,item,"failed","No verified release to destroy")
+            plan["workload"]=row["plan"]["workload"]
+        return releases.execute(db,item,permitted,finish)
     if plan.get("stack") and not retry:
         try:
             materialize(plan)
@@ -57,7 +65,7 @@ def apply(db,item):
         if os.environ["APP_ENV"]=="production":
             finish(db,item,"failed","Simulation prohibited")
             return
-        native="mock-"+item["resource_id"].hex
+        native=plan.get("adopted") or "mock-"+item["resource_id"].hex
     else:
         if (os.environ["APP_ENV"]=="testing" or os.getenv("ALLOW_LIVE_CLOUDS")!="true"
                 or os.getenv("ALLOW_LIVE_WRITES")!="true"):

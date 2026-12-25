@@ -1,6 +1,6 @@
 # Resource control plane
 
-Open **Control plane** in an organization. New accounts are read-only. The catalog covers virtual machines, object storage, databases and networks. Discovered inventory stays read-only. Only resources provisioned through this workflow have managed IDs.
+Open **Control plane** in an organization. New accounts are read-only. The catalog covers virtual machines, object storage, databases and networks. Administrators can [import existing resources](imports.md) and request approved power changes for eligible virtual machines.
 
 | Operation | Sandbox | Live adapter |
 | --- | --- | --- |

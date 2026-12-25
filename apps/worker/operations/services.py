@@ -95,7 +95,12 @@ def execute(db,item,permitted,finish):
         return finish(db,item,"failed","Service execution is disabled")
     try:
         if not mock:
-            reference=delegated(item)
+            if os.getenv("ALLOW_NATIVE_SERVICES")=="true" and item["action"] in ("grant-reader","revoke-reader","backup"):
+                from . import native
+                check(item["plan"].get("service_revision"))
+                reference=native.execute(item)
+            else:
+                reference=delegated(item)
         with db.transaction():
             if not db.execute("SELECT id FROM cloud_operations WHERE id=%s AND lease=%s FOR UPDATE",
                               (item["id"],item["lease"])).fetchone():
@@ -114,7 +119,7 @@ def execute(db,item,permitted,finish):
                              (rid,org,item["baseline"])).rowcount==1)
             db.execute("""INSERT INTO service_receipts(org_id,operation_id,resource_id,action,reference)
                 VALUES(%s,%s,%s,%s,%s)""",(org,item["id"],rid,action,reference))
-            finish(db,item,"succeeded","Verified sandbox operation" if mock else "Verified delegated operation")
+            finish(db,item,"succeeded","Verified sandbox operation" if mock else "Verified service operation")
     except Exception as exc:
         print("Service operation",item["id"],type(exc).__name__)
         finish(db,item,"failed" if mock else "reconcile","Service verification failed. Check the source and target.")

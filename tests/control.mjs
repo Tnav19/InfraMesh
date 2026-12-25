@@ -200,8 +200,14 @@ export async function testControl(a, b, source, other) {
   );
   assert.equal(stack.drift, false);
   await (
+    await import("./adoption.mjs")
+  ).testAdoption({ a, b, org, other, dashboard, change, review, wait });
+  await (
     await import("./services.mjs")
   ).testServices({ a, b, org, other, dashboard, change, review, wait, policy });
+  await (
+    await import("./releases.mjs")
+  ).testReleases({ a, b, org, other, dashboard, change, review, wait });
   assert.equal((await b.call(other + "/operations-center")).stacks.length, 0);
   console.log(
     "Monitoring, alerts, governance, AI planning, configuration recovery and stack isolation passed",
