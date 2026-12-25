@@ -94,6 +94,7 @@ export default function OperationsCenter({
     [pending, busy] = useState(false);
   const base = "orgs/" + org.id;
   const [option, chooseOption] = useState(0);
+  const [assessment, setAssessment] = useState<Turn | null>(null);
   const [review, setReview] = useState<{
     target: Option;
     tenant: string;
@@ -337,21 +338,23 @@ export default function OperationsCenter({
               className="flex gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                const message = new FormData(e.currentTarget).get("message");
+                const form = new FormData(e.currentTarget);
+                const message = form.get("message");
+                setAssessment(null);
                 chooseOption(0);
                 setReview(undefined);
                 show(undefined);
-                void action(async () =>
-                  show(
-                    (
-                      await api<{ options: Option[] }>(
-                        base + "/planner",
-                        "POST",
-                        { message },
-                      )
-                    ).options,
-                  ),
-                );
+                void action(async () => {
+                  const result = await api<{
+                    options: Option[];
+                    finops: Turn | null;
+                  }>(base + "/planner", "POST", {
+                    message,
+                    finops: form.has("finops"),
+                  });
+                  show(result.options);
+                  setAssessment(result.finops);
+                });
               }}
             >
               <Input
@@ -361,10 +364,26 @@ export default function OperationsCenter({
                 aria-label="Infrastructure request"
                 placeholder="Create a PostgreSQL database on the cheapest cloud"
               />
+              {org.permissions.finance && (
+                <label className="flex items-center gap-2 text-sm">
+                  <input name="finops" type="checkbox" /> Include FinOps review
+                </label>
+              )}
               <Button type="submit" disabled={pending}>
                 Plan with AI
               </Button>
             </form>
+            {assessment && org.permissions.finance && (
+              <Card className="p-3 text-sm" aria-live="polite">
+                <strong>
+                  FinOps review · {assessment.scope.provider || "All providers"}
+                </strong>
+                <p>{assessment.message}</p>
+                {assessment.lines.map((line, i) => (
+                  <p key={i}>{line}</p>
+                ))}
+              </Card>
+            )}
             {suggestions &&
               (!suggestions.length ? (
                 <p>No matching provisioning grants.</p>

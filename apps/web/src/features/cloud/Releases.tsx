@@ -36,10 +36,23 @@ export function workload(v: Record<string, FormDataEntryValue>): Workload {
 export function WorkloadFields({
   base,
   initial,
+  reserved = [],
 }: {
   base?: number;
   initial?: Workload;
+  reserved?: number[];
 }) {
+  const [range, setRange] = useState(() =>
+    String(
+      initial?.network ??
+        Array.from({ length: 256 }, (_, i) => (i + 32) % 256).find(
+          (n) => !reserved.includes(n),
+        ) ??
+        "",
+    ),
+  );
+  const [port, setPort] = useState(String(initial?.port ?? 8080));
+  const conflict = !initial && reserved.includes(Number(range));
   const [scale, setScale] = useState(initial?.replicas ?? 1),
     [db, setDb] = useState(initial?.database ?? "none");
   return (
@@ -59,7 +72,14 @@ export function WorkloadFields({
         Private network · 10.x.0.0/16
         <Input
           name="network"
-          defaultValue={initial?.network ?? 32}
+          value={range}
+          onChange={(e) => setRange(e.target.value)}
+          aria-invalid={conflict}
+          ref={(el) => {
+            el?.setCustomValidity(
+              conflict ? "This private range is already reserved." : "",
+            );
+          }}
           readOnly={!!initial}
           type="number"
           min={0}
@@ -74,7 +94,8 @@ export function WorkloadFields({
           name="port"
           min={1024}
           max={65535}
-          defaultValue={initial?.port ?? 8080}
+          value={port}
+          onChange={(e) => setPort(e.target.value)}
           required
         />
       </label>
@@ -116,9 +137,30 @@ export function WorkloadFields({
           required
         />
       </label>
-      <p className="self-end">
-        Private ingress · Two subnets · Encrypted storage
-      </p>
+      <div
+        className="col-span-full rounded-md bg-muted p-3 text-sm"
+        aria-live="polite"
+      >
+        {conflict ? (
+          <p role="alert">
+            This network is already reserved on this connection.
+          </p>
+        ) : (
+          range &&
+          Number.isInteger(Number(range)) &&
+          Number(range) >= 0 &&
+          Number(range) <= 255 && (
+            <>
+              <strong>Private network · 10.{Number(range)}.0.0/16</strong>
+              <p>
+                Subnets 10.{Number(range)}.1.0/24 and 10.{Number(range)}.2.0/24
+              </p>
+              <p>Internal TCP port {port || "—"} · No public ingress</p>
+              {db === "postgres" && <p>Private PostgreSQL · TCP 5432</p>}
+            </>
+          )
+        )}
+      </div>
       {base !== undefined && (
         <strong className="col-span-full">
           Estimated monthly cost $

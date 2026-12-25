@@ -46,6 +46,7 @@ type Account = {
   policy?: Policy;
 };
 type Resource = {
+  private_range: number | null;
   id: string;
   name: string;
   kind: string;
@@ -473,7 +474,12 @@ export default function ControlPlane({
                   </select>
                 </label>
                 {deployment(kind) ? (
-                  <WorkloadFields base={profiles[chosen]} />
+                  <WorkloadFields
+                    base={profiles[chosen]}
+                    reserved={resources.flatMap((r) =>
+                      r.private_range == null ? [] : [r.private_range],
+                    )}
+                  />
                 ) : (
                   <>
                     {!!choices.length && (

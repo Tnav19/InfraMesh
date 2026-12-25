@@ -135,7 +135,7 @@ pub async fn chat(
     Ok(Json(json!({"id":turn,"response":response})))
 }
 
-async fn run(tx: &mut Tx, id: Uuid, plan: &Plan) -> Api<Value> {
+pub(crate) async fn run(tx: &mut Tx, id: Uuid, plan: &Plan) -> Api<Value> {
     let provider = &plan.scope.provider;
     let days = plan.scope.days as i32;
     let mut lines = vec![];

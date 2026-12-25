@@ -46,6 +46,8 @@ pub async fn save(
 #[serde(deny_unknown_fields)]
 pub struct Prompt {
     message: String,
+    #[serde(default)]
+    finops: bool,
 }
 pub async fn suggest(
     State(a): State<App>,
@@ -61,6 +63,12 @@ pub async fn suggest(
         .fetch_one(&mut *tx)
         .await?;
     billing::consume_ai_quota(&mut tx, org).await?;
+    if q.finops {
+        if !finance(&role) {
+            return Err(DENIED);
+        }
+        billing::consume_ai_quota(&mut tx, org).await?;
+    }
     sqlx::query("INSERT INTO agent_audit(org_id,actor,event,tool) VALUES($1,$2,'planning','infrastructure')").bind(org).bind(uid).execute(&mut *tx).await?;
     tx.commit().await?;
     let plan = tokio::time::timeout(
@@ -76,8 +84,53 @@ pub async fn suggest(
         400,
         "Ask to create a VM, database, network, container, function or storage bucket",
     ))?;
-    let (mut tx, _) = access(&a, &h, org, WRITE).await?;
+    // Hand off only the normalized scope. The second agent never sees user text.
+    let review = if q.finops {
+        let provider = &plan.scope.provider;
+        let scope = if provider.is_empty() {
+            "all providers"
+        } else {
+            provider.as_str()
+        };
+        let request = format!("Compare {scope} costs over 30 days");
+        let check = tokio::time::timeout(
+            std::time::Duration::from_secs(25),
+            ai::plan(ai::Agent::Finops, &role, sandbox, &request, None),
+        )
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .flatten()
+        .filter(|r| {
+            r.tool == ai::Tool::Costs && r.scope.provider == *provider && r.scope.days == 30
+        })
+        .ok_or(Error(
+            409,
+            "FinOps review did not match the deployment scope",
+        ))?;
+        Some(check)
+    } else {
+        None
+    };
+    let (mut tx, current) = access(&a, &h, org, WRITE).await?;
+    let assessment = if let Some(check) = review {
+        if !finance(&current) {
+            return Err(DENIED);
+        }
+        sqlx::query(
+            "INSERT INTO agent_audit(org_id,actor,event,tool) VALUES($1,$2,'planning','costs')",
+        )
+        .bind(org)
+        .bind(uid)
+        .execute(&mut *tx)
+        .await?;
+        Some(crate::agents::run(&mut tx, org, &check).await?)
+    } else {
+        None
+    };
     let options:Vec<Value>=sqlx::query_scalar("SELECT jsonb_build_object('connection_id',c.id,'provider',c.provider,'account',c.name,'region',region,'kind',t.kind,'profile',p.key,'monthly_cents',p.value::int) FROM cloud_connections c JOIN governance_policies g ON g.connection_id=c.id CROSS JOIN resource_types t CROSS JOIN LATERAL jsonb_each_text(t.profiles->c.provider) p CROSS JOIN LATERAL unnest(g.regions) region WHERE c.org_id=$1 AND t.kind=$2 AND ($3='' OR c.provider=$3) AND g.mode='provisioning' AND c.mock AND p.value::int<=g.max_cents ORDER BY p.value::int,c.name,region LIMIT 50").bind(org).bind(kind).bind(plan.scope.provider).fetch_all(&mut *tx).await?;
     tx.commit().await?;
-    Ok(Json(json!({"model":plan.model,"options":options})))
+    Ok(Json(
+        json!({"model":plan.model,"options":options,"finops":assessment}),
+    ))
 }

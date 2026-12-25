@@ -122,6 +122,8 @@ with psycopg.connect(os.environ["DATABASE_URL"],row_factory=dict_row) as db:
     await tab.getByText("Existing infrastructure", { exact: true }).waitFor();
     await tab.getByLabel("Resource type").selectOption("container");
     await tab.getByPlaceholder("registry.example/team/app@sha256:…").waitFor();
+    await tab.locator('input[name="network"]').fill("73");
+    await tab.getByText("Subnets 10.73.1.0/24 and 10.73.2.0/24").waitFor();
     await tab.getByRole("button", { name: "Import", exact: true }).first().waitFor();
     await click("Imported");
     await tab.getByText("No matching resources.", { exact: true }).waitFor();

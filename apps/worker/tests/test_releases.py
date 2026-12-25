@@ -2,14 +2,25 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase,main
 from uuid import uuid4
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 import json
 
-from operations.releases import run_cli,verify_changes,crypt
+from operations.releases import run_cli,verify_changes,crypt,deployment_inputs
 from operations.plugins import render
 
 
 class ReleaseChecks(TestCase):
+    def test_delete_uses_verified_workload(self):
+        db=Mock()
+        plan=dict(kind="container",name="app",profile="standard",connection_id="account",region="test")
+        item=dict(mock=False,action="delete",org_id=uuid4(),resource_id=uuid4(),plan=plan)
+        old=dict(plan,workload={"network":15})
+        db.execute.return_value.fetchone.return_value={"plan":old}
+        self.assertEqual(deployment_inputs(db,item)["plan"]["workload"],old["workload"])
+        old["connection_id"]="foreign"
+        with self.assertRaises(ValueError):
+            deployment_inputs(db,item)
+
     def test_real_offline_lifecycle(self):
         item={"action":"create","mock":True,"plan":{"kind":"container","name":"demo",
           "workload":{"artifact":"registry.invalid/demo@sha256:"+"f"*64,"network":32,

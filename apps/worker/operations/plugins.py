@@ -8,6 +8,7 @@ import boto3
 from providers import ROOT, Azure, Google
 from providers.aws import assume
 from .imports import read_profile
+from . import blueprints
 
 NAMES={"AWS":"aws","Azure":"azurerm","GCP":"google"}
 RUNTIMES={
@@ -85,10 +86,17 @@ def configure(item,root,env):
     params={**w,"name":plan["name"],"region":plan["region"],"account":item["account"],
             "id":item["resource_id"].hex,"cidr":f"10.{w['network']}.0.0/16",
             "subnet_a":f"10.{w['network']}.1.0/24","subnet_b":f"10.{w['network']}.2.0/24"}
-    raw=bundle["resources"][w["database"]]
-    check(RUNTIMES[provider][plan["kind"]] in raw and NETWORKS[provider] in raw)
+    if "blueprint_sha256" in bundle:
+        check(bundle["blueprint_sha256"]==blueprints.REVISION and "resources" not in bundle)
+        params.update(blueprints.network(w["network"]))
+        raw=blueprints.build(provider,plan["kind"],params,bundle["bindings"])
+        runtime=RUNTIMES[provider][plan["kind"] if provider=="aws" else "container"]
+    else:
+        raw=bundle["resources"][w["database"]]
+        runtime=RUNTIMES[provider][plan["kind"]]
+        check(all('"@input.'+field+'"' in json.dumps(raw) for field in ("artifact","port","replicas","id")))
+    check(runtime in raw and NETWORKS[provider] in raw)
     check((DATABASES[provider] in raw)==(w["database"]=="postgres"))
-    check(all('"@input.'+field+'"' in json.dumps(raw) for field in ("artifact","port","replicas","id")))
     allowed=set()
     for kind,resources in raw.items():
         check(kind.startswith(provider+"_") and re.fullmatch("[a-z0-9_]+",kind) and resources)

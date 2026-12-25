@@ -12,7 +12,10 @@ export async function testReleases({
 }) {
   const choices = await a.call(org + "/planner", "POST", {
     message: "Deploy a container application on GCP",
+    finops: true,
   });
+  assert.equal(choices.finops.tool, "costs");
+  assert.equal(choices.finops.scope.provider, "GCP");
   assert.ok(
     choices.options.some((o) => o.kind === "container" && o.provider === "GCP"),
   );
@@ -58,6 +61,7 @@ export async function testReleases({
       400,
     );
     const op = await change("", plan);
+    await change("", { ...plan, name: "duplicate-range" }, 409);
     const path = "/" + op.resource_id;
     const history = () => a.call(org + "/resources" + path + "/releases");
     const first = (await history())[0];

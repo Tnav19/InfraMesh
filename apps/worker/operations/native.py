@@ -10,8 +10,8 @@ from .imports import read_profile
 from .live import AWS,require,wait_until
 
 
-def rest(reader,method,url,body=None,missing=False):
-    response=requests.request(method,url,json=body,headers={"Authorization":"Bearer "+reader.token()},
+def rest(reader,method,url,body=None,missing=False,headers=None):
+    response=requests.request(method,url,json=body,headers={**(headers or {}),"Authorization":"Bearer "+reader.token()},
         timeout=(5,30),allow_redirects=False)
     if missing and response.status_code==404:
         return None
@@ -27,6 +27,8 @@ def target(item,scope):
 
 
 def execute(item):
+    from .recovery import recover
+    recovery=item["action"] in ("restore","failover","failback")
     config,_=read_profile(item,item["plan"]["service_revision"])
     scope=config["accounts"][item["account"]]
     bound=target(item,scope)
@@ -34,11 +36,15 @@ def execute(item):
     folder=ROOT/str(item["link_id"])
     if item["provider"]=="AWS":
         session=AWS(item,scope,{"properties":{}}).session
+        if recovery:
+            return recover(item,bound,scope,session,rest)
         return aws(item,bound,session)
     require("client_secret" not in config)
     cls={"Azure":Azure,"GCP":Google}[item["provider"]]
     reader=cls(item,config,folder/"subject.jwt")
     reader.verify()
+    if recovery:
+        return recover(item,bound,scope,reader,rest)
     if item["provider"]=="Azure":
         return azure(item,bound,reader)
     return google(item,bound,reader)
@@ -111,7 +117,7 @@ def azure(item,bound,reader):
         require(re.fullmatch("[a-zA-Z0-9_-]+",group))
         url=reader.base+"/resourceGroups/"+group+"/providers/Microsoft.Compute/snapshots/"+name+"?api-version=2023-10-02"
         require(rest(reader,"GET",url,missing=True) is None)
-        rest(reader,"PUT",url,{"location":bound["region"],"properties":{"creationData":{"createOption":"Copy","sourceResourceId":disk}}})
+        rest(reader,"PUT",url,{"location":bound["region"],"tags":{"InfraMeshId":item["resource_id"].hex},"properties":{"creationData":{"createOption":"Copy","sourceResourceId":disk}}})
         wait_until(lambda:(rest(reader,"GET",url,missing=True) or {}).get("properties",{}).get("provisioningState")=="Succeeded")
         return name
     require(action in ("grant-reader","revoke-reader"))
@@ -150,7 +156,7 @@ def google(item,bound,reader):
         disk=next(d["source"] for d in vm["disks"] if d["boot"])
         require(re.fullmatch(r"https://(?:www|compute)\.googleapis\.com/compute/v1/projects/"+re.escape(item["account"])+r"/zones/[a-z0-9-]+/disks/[a-z0-9-]+",disk))
         url=base+"/global/snapshots"
-        rest(reader,"POST",url,{"name":name,"sourceDisk":disk})
+        rest(reader,"POST",url,{"name":name,"sourceDisk":disk,"labels":{"inframesh_id":item["resource_id"].hex}})
         wait_until(lambda:(rest(reader,"GET",url+"/"+name,missing=True) or {}).get("status")=="READY")
         return name
     require(item["plan"]["kind"]=="storage" and action in ("grant-reader","revoke-reader"))

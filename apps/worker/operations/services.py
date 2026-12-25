@@ -95,9 +95,17 @@ def execute(db,item,permitted,finish):
         return finish(db,item,"failed","Service execution is disabled")
     try:
         if not mock:
-            if os.getenv("ALLOW_NATIVE_SERVICES")=="true" and item["action"] in ("grant-reader","revoke-reader","backup"):
+            recovery=item["action"] in ("restore","failover","failback")
+            if os.getenv("ALLOW_NATIVE_SERVICES")=="true" and (not recovery or os.getenv("ALLOW_NATIVE_RECOVERY")=="true"):
                 from . import native
                 check(item["plan"].get("service_revision"))
+                if recovery:
+                    check(db.execute("""SELECT 1 FROM managed_resources s JOIN service_receipts r
+                        ON r.resource_id=s.id AND r.org_id=s.org_id
+                        WHERE s.org_id=%s AND s.id=%s AND s.connection_id=%s AND s.region=%s
+                        AND r.operation_id=%s AND r.action='backup' AND r.reference=%s""",
+                        (item["org_id"],item["plan"]["source_id"],item["connection_id"],item["plan"]["region"],
+                         item["plan"]["archive"],item["plan"]["reference"])).fetchone())
                 reference=native.execute(item)
             else:
                 reference=delegated(item)

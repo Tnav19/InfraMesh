@@ -122,6 +122,20 @@ def run_cli(item,root,before,authorize):
                   "mode":"sandbox" if mock else "provider","verified":True}
 
 
+def deployment_inputs(db,item):
+    if item["mock"] or item["action"]!="delete":
+        return item
+    # A delete request has no workload body. Rehydrate only from a verified checkpoint.
+    row=db.execute("""SELECT o.plan FROM stack_checkpoints s
+        JOIN cloud_operations o ON o.org_id=s.org_id AND o.id=s.operation_id AND o.resource_id=s.resource_id
+        WHERE s.org_id=%s AND s.resource_id=%s AND o.status='succeeded'
+          AND o.action IN ('create','release') ORDER BY s.sequence DESC LIMIT 1""",
+        (item["org_id"],item["resource_id"])).fetchone()
+    require(row and all(row["plan"][k]==item["plan"][k] for k in
+            ("kind","connection_id","region","profile","name")))
+    return {**item,"plan":{**item["plan"],"workload":row["plan"]["workload"]}}
+
+
 def execute(db,item,permitted,finish):
     mock=item["mock"]
     if not mock and item["status"]=="running":
@@ -147,8 +161,23 @@ def execute(db,item,permitted,finish):
         def authorized():
             return permitted(db,item) and db.execute("SELECT id FROM cloud_operations WHERE id=%s AND lease=%s AND due>now()",
                 (item["id"],item["lease"])).fetchone() is not None
+        inputs=deployment_inputs(db,item)
         with TemporaryDirectory() as path:
-            state,summary=run_cli(item,Path(path),before,authorized)
+            root=Path(path)
+            try:
+                state,summary=run_cli(inputs,root,before,authorized)
+            except Exception:
+                # Keep failed apply output for reconciliation, never as successful release evidence.
+                if not mock:
+                    for candidate in ("errored.tfstate","terraform.tfstate"):
+                        file=root/candidate
+                        if file.is_file() and (raw:=file.read_bytes()) and raw!=before:
+                            partial=crypt(item,raw,key=key)
+                            db.execute("""INSERT INTO stack_checkpoints(org_id,resource_id,operation_id,sequence,payload,checksum)
+                                SELECT org_id,resource_id,id,%s,%s,%s FROM cloud_operations WHERE id=%s AND lease=%s""",
+                                (previous["sequence"]+1 if previous else 1,partial,digest(partial),item["id"],item["lease"]))
+                            break
+                raise
         blob=crypt(item,state,key=key)
         with db.transaction():
             require(db.execute("SELECT id FROM cloud_operations WHERE id=%s AND lease=%s FOR UPDATE",

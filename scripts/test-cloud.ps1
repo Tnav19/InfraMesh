@@ -22,6 +22,8 @@ try {
     Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_imports.py }
     Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_releases.py }
     Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_native.py }
+    Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_blueprints.py }
+    Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_recovery.py }
     Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_services.py }
     Invoke-CloudTest { docker compose -f compose.test.yaml exec -T worker python test_sync.py }
     Invoke-CloudTest { Get-Content -Raw tests/finops.sql | docker compose -f compose.test.yaml exec -T db psql -U postgres -v ON_ERROR_STOP=1 }
@@ -29,6 +31,7 @@ try {
     Invoke-CloudTest { Get-Content -Raw tests/tenancy.sql | docker compose -f compose.test.yaml exec -T db psql -U postgres -v ON_ERROR_STOP=1 }
     Invoke-CloudTest { bun tests/phase1.mjs }
     Invoke-CloudTest { bun tests/security.mjs }
+    Invoke-CloudTest { bun tests/load.mjs }
     Push-Location apps/web
     try {
         $env:TEST_AWS = "1"
