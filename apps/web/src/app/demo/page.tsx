@@ -1,4 +1,37 @@
 "use client";
+import { assetKey } from "@/features/demo/lifecycle";
+import { Grid2X2, CheckCircle2 } from "lucide-react";
+import { catalog, titles, recipes } from "@/features/demo/catalog";
+import { Explorer } from "@/features/demo/Explorer";
+import { Plan } from "@/features/demo/Plans";
+import { Storage, fixtures, Database, Shell } from "@/features/demo/DataTools";
+import { Canvas, IaC } from "@/features/demo/Blueprint";
+import { ServiceLabs } from "@/features/demo/ServiceLabs";
+import { Workflow } from "@/features/demo/Workflow";
+import { WorkspaceBar } from "@/features/demo/WorkspaceBar";
+import { ApplicationCenter } from "@/features/demo/ApplicationCenter";
+import { SqlSandbox } from "@/features/demo/SqlSandbox";
+import { clearPractice } from "@/features/demo/vaultStore";
+import { Scenarios } from "@/features/demo/Simulations";
+import { Activity } from "lucide-react";
+import { Access, Monitoring } from "@/features/demo/Operations";
+import { Guide } from "@/features/demo/Guide";
+import { Choice } from "@/features/demo/Choice";
+import { Networks } from "@/features/demo/Networks";
+import { Network } from "lucide-react";
+import { Inventory } from "@/features/demo/Inventory";
+import { Jump } from "@/features/demo/Jump";
+import Link from "next/link";
+import { LabPage, Summary } from "@/features/demo/Lab";
+import { useLab, tasks } from "@/features/demo/useLab";
+import {
+  Rocket,
+  ClipboardCheck,
+  DatabaseBackup,
+  PiggyBank,
+  Bot,
+  RotateCcw,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +46,7 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";import {Dialog,DialogContent,DialogTitle} from "@/components/ui/dialog";
 import {
   Layers,
   LayoutDashboard,
@@ -32,7 +65,6 @@ import {
   Wallet,
   Leaf,
   ChevronRight,
-  Building2,
   X,
 } from "lucide-react";
 
@@ -46,6 +78,15 @@ const pages = [
   "Reports",
   "Projects",
   "Team",
+  "Deployments",
+  "Approvals",
+  "Budgets",
+  "Assistant",
+  "Recovery",
+  "Networking",
+  "Monitoring",
+  "All services",
+  ...titles,
 ];
 const icons = [
   LayoutDashboard,
@@ -57,6 +98,14 @@ const icons = [
   FileText,
   Folder,
   Users,
+  Rocket,
+  ClipboardCheck,
+  PiggyBank,
+  Bot,
+  DatabaseBackup,
+  Network,
+  Activity,
+  Grid2X2,
 ];
 const providers = ["AWS", "Azure", "Google Cloud"];
 const colors = ["#6554e9", "#26b9a5", "#ffb650"];
@@ -74,53 +123,128 @@ export default function Home() {
     [menu, toggle] = useState(false),
     [detail, open] = useState(-1),
     [query, search] = useState("");
-  const [projects, setProjects] = useState([
-    ["E-commerce", "Internal tools"],
-    ["Analytics"],
-  ]);
+  const [files, setFiles] = useState(fixtures);
   const names = ["Acme Tech", "Orbit Labs"];
-  const rows = providers
+  const lab = useLab(!!org);
+  const { projects, setProjects } = lab;
+  const titleOfPage = pages[page];
+  const studio = { title: titleOfPage, lab, go: navigate };
+  const [selected, setSelected] = useState("");
+  const savings = (org ? [240, 90, 60] : [840, 960, 540]).map((v, i) =>
+    lab.applied.some((c) => c.kind === "Optimize" && c.cloud === i) ? 0 : v,
+  );
+  const props = {
+    lab,
+    go: navigate,
+    provider,
+    spend: org ? 3580 : 12480,
+    savings,
+    projects: projects[org],
+  };
+  const deployed = lab.applied.filter(
+    (c) =>
+      c.kind === "Deploy" ||
+      (c.service &&
+        [
+          "Virtual machines",
+          "Kubernetes",
+          "Source deployments",
+          "AI planner",
+          "Account onboarding",
+          "Serverless functions",
+          "Managed databases",
+          "Architecture designer",
+          "Container registry",
+          "Load balancing",
+        ].includes(c.service)),
+  );
+  const sources = providers
     .map((name, i) => ({
       name,
       i,
       cost: (org ? [2120, 840, 620] : [6240, 3744, 2496])[i],
-      count: (org ? [210, 73, 44] : [624, 386, 238])[i],
+      count:
+        (org ? [210, 73, 44] : [624, 386, 238])[i] +
+        deployed.filter((c) => c.cloud === i).length,
       accounts: (org ? [1, 1, 1] : [4, 2, 2])[i],
-      saving: (org ? [240, 90, 60] : [840, 960, 540])[i],
+      saving: savings[i],
     }))
     .filter((r) => provider < 0 || provider === r.i);
+  const [account, scopeAccount] = useState("");
+  const accountName = (i: number) =>
+    names[org] + " " + ["Production", "Staging", "Development", "Shared"][i];
+  const inventory = sources
+    .flatMap((r) => [
+      ...deployed
+        .filter((c) => c.cloud === r.i)
+        .map((c) => [
+          r.name,
+          c.name,
+          c.service ?? "Container",
+          c.project ?? "",
+          accountName(0),
+          String(c.id),
+        ]),
+      ...Array.from(
+        { length: r.count - deployed.filter((c) => c.cloud === r.i).length },
+        (_, i) => [
+          r.name,
+          r.name.toLowerCase().replace(" ", "-") +
+            "-" +
+            (org ? "orbit" : "acme") +
+            "-" +
+            (i + 1),
+          [
+            ["EC2", "S3", "RDS"],
+            ["VM", "Blob", "SQL"],
+            ["Compute", "Storage", "Cloud SQL"],
+          ][r.i][i % 3],
+          projects[org][i % (org ? 1 : 2)],
+          accountName(i % r.accounts),
+        ],
+      ),
+    ])
+    .filter((row) => lab.assets[assetKey(row)]?.state !== "Deleted");
+  const rows = sources.map((r) => ({
+    ...r,
+    count: inventory.filter((row) => row[0] === r.name).length,
+  }));
   const sum = (key: "cost" | "count" | "accounts" | "saving") =>
     rows.reduce((n, r) => n + r[key], 0);
   const days = daily.slice(-period),
     total = daily.reduce((a, b) => a + b),
     cost = (sum("cost") * days.reduce((a, b) => a + b)) / total;
-  const inventory = rows.flatMap((r) =>
-    Array.from({ length: r.count }, (_, i) => [
-      r.name,
-      r.name.toLowerCase().replace(" ", "-") +
-        "-" +
-        (org ? "orbit" : "acme") +
-        "-" +
-        (i + 1),
-      [
-        ["EC2", "S3", "RDS"],
-        ["VM", "Blob", "SQL"],
-        ["Compute", "Storage", "Cloud SQL"],
-      ][r.i][i % 3],
-      projects[org][i % projects[org].length],
-    ]),
-  );
   const accounts = rows.flatMap((r) =>
     Array.from({ length: r.accounts }, (_, i) => [
       r.name,
-      names[org] + " " + ["Production", "Staging", "Development", "Shared"][i],
+      accountName(i),
       String(
-        Math.floor(r.count / r.accounts) + (i < r.count % r.accounts ? 1 : 0),
+        inventory.filter(
+          (row) => row[0] === r.name && row[4] === accountName(i),
+        ).length,
       ),
       "Connected",
     ]),
   );
-  function navigate(i: number) {
+  const directory = (
+    page === 1
+      ? accounts
+      : org
+        ? [
+            ["Naveen", "Viewer"],
+            ["Sarah", "Owner"],
+          ]
+        : [
+            ["Naveen", "Owner"],
+            ["Sarah", "Admin"],
+            ...Object.entries(lab.roles),
+          ]
+  ).filter((row) => row.join(" ").toLowerCase().includes(query.toLowerCase()));
+  useEffect(()=>{const desktop=window.matchMedia("(min-width: 64rem)");const change=()=>{if(desktop.matches)toggle(false)};desktop.addEventListener("change",change);return()=>desktop.removeEventListener("change",change)},[]); function navigate(i: number) {
+    scopeAccount("");
+    setSelected("");
+    window.scrollTo(0, 0);
+    if (page === 12 || i === 12) filter(-1);
     go(i);
     toggle(false);
     search("");
@@ -157,67 +281,86 @@ export default function Home() {
     ["Cloud accounts", sum("accounts"), Cloud, 1],
     ["Potential savings", money(sum("saving")) + "/mo", Leaf, 4],
   ] as const;
-  const findings = rows.filter((r) => page !== 5 || r.i === 1);
-  return (
-    <div>
-      <aside
-        className={cn(
-          "fixed inset-y-0 left-0 z-40 w-60 flex-col gap-1 overflow-y-auto bg-[#171a30] px-4 py-6 text-slate-300 lg:flex [&>strong]:mb-6 [&>strong]:px-2 [&>strong]:text-white [&>strong>svg]:text-indigo-300",
-          menu ? "flex" : "hidden",
-        )}
-      >
-        <strong className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+  const findings = rows.filter((r) =>
+    page === 5
+      ? r.i === 1 && !lab.applied.some((c) => c.kind === "Secure")
+      : r.saving > 0,
+  );
+  const proposal = {
+    kind: page === 5 ? ("Secure" as const) : ("Optimize" as const),
+    name: page === 5 ? "Restrict anonymous storage access" : tasks[detail],
+    cloud: detail,
+    cost: page === 5 ? 0 : -savings[detail],
+    detail:
+      page === 5
+        ? "Azure Blob · Disable anonymous reads after access review"
+        : [
+            "EC2 · Reduce capacity after checking peak usage",
+            "Azure Blob · Move infrequently read objects to cool storage",
+            "Persistent disks · Snapshot before cleanup",
+          ][detail],
+  };
+  const navigation=<>        <strong className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
           <Layers size={29} />
           InfraMesh
         </strong>
-        <label className="flex items-center gap-2 rounded-xl bg-white/10 px-3">
-          <Building2 size={19} />
-          <select
-            className="h-11 min-w-0 flex-1 cursor-pointer bg-transparent text-sm text-white [&>option]:text-slate-900"
-            aria-label="Organization"
+        <div className="shrink-0">
+          <Choice
+            label="Organization"
+            dark
             value={org}
-            onChange={(e) => {
-              switchOrg(+e.target.value);
+            onChange={(i) => {
+              switchOrg(+i);
               filter(-1);
               navigate(0);
             }}
-          >
-            {names.map((n, i) => (
-              <option key={n} value={i}>
-                {n}
-              </option>
-            ))}
-          </select>
-        </label>
-        {pages.map((p, i) => {
-          const Icon = icons[i];
-          return (
-            <div key={p}>
-              {[0, 3, 7].includes(i) && (
-                <small className="mt-5 mb-1 block px-3 text-[10px] font-semibold tracking-[0.14em] text-slate-400 uppercase">
-                  {i === 0
-                    ? "Workspace"
-                    : i === 3
-                      ? "Insights"
-                      : "Organization"}
-                </small>
-              )}
-              <Button
-                variant="ghost"
-                className={cn(
-                  "cursor-pointer h-10 w-full justify-start gap-3 px-3 font-normal hover:bg-white/10 hover:text-white",
-                  page === i
-                    ? "bg-indigo-600 text-white hover:bg-indigo-500"
-                    : "text-slate-300",
+            options={names.map((label, i) => ({
+              value: i,
+              label,
+              hint: i ? "Viewer · Read only" : "Owner · Full demo access",
+            }))}
+          />
+        </div>
+        {[0, catalog, 1, 2, 9, 14, 15, 10, 13, 3, 11, 4, 5, 6, 12, 7, 8].map(
+          (i) => {
+            const p = pages[i];
+            const Icon = icons[i];
+            return (
+              <div key={p}>
+                {[0, 9, 3, 7].includes(i) && (
+                  <small className="mt-5 mb-1 block px-3 text-[10px] font-semibold tracking-[0.14em] text-slate-400 uppercase">
+                    {i === 0
+                      ? "Workspace"
+                      : i === 9
+                        ? "Operations"
+                        : i === 3
+                          ? "Insights"
+                          : "Organization"}
+                  </small>
                 )}
-                onClick={() => navigate(i)}
-              >
-                <Icon size={18} />
-                {p}
-              </Button>
-            </div>
-          );
-        })}
+                <Button
+                  variant="ghost"
+                  className={cn(
+                    "cursor-pointer h-10 w-full justify-start gap-3 px-3 font-normal hover:bg-white/10 hover:text-white",
+                    page === i
+                      ? "bg-indigo-600 text-white hover:bg-indigo-500"
+                      : "text-slate-300",
+                  )}
+                  onClick={() => navigate(i)}
+                  aria-current={page === i ? "page" : undefined}
+                >
+                  <Icon size={18} />
+                  {p}
+                  {i === 10 && lab.pending.length > 0 && (
+                    <Badge className="ml-auto bg-white text-indigo-700">
+                      {lab.pending.length}
+                    </Badge>
+                  )}
+                </Button>
+              </div>
+            );
+          },
+        )}
         <footer className="mt-auto flex items-center gap-3 px-3 pt-7 pb-3 text-sm text-slate-100 [&_span]:text-slate-400">
           <b className="grid size-9 place-items-center rounded-full bg-indigo-100 text-indigo-700">
             NV
@@ -230,69 +373,127 @@ export default function Home() {
             </span>
           </div>
         </footer>
-      </aside>
-      {menu && (
-        <Button
-          variant="ghost"
-          className="cursor-pointer fixed inset-0 z-30 h-full w-full rounded-none bg-slate-950/50 hover:bg-slate-950/50 lg:hidden"
-          aria-label="Close navigation"
-          onClick={() => toggle(false)}
-        />
-      )}
-      <main className="min-h-screen lg:ml-60">
+  </>
+  const rail="w-60 flex-col gap-1 overflow-y-auto bg-[#171a30] px-4 py-6 text-slate-300 [&>strong]:mb-6 [&>strong]:px-2 [&>strong]:text-white [&>strong>svg]:text-indigo-300"
+  return (<div>
+    <a href="#demo-heading-main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-background focus:p-3">Skip to workspace</a>
+    <nav aria-label="Workspace pages" className={cn(rail,"fixed inset-y-0 left-0 z-40 hidden lg:flex")}>{navigation}</nav>
+    <Dialog open={menu} onOpenChange={toggle}>
+      <DialogContent className={cn(rail,"top-0 left-0 flex h-dvh translate-x-0 translate-y-0 rounded-none sm:max-w-60")}>
+        <DialogTitle className="sr-only">Workspace navigation</DialogTitle>
+        {navigation}
+      </DialogContent>
+    </Dialog>      <main
+        ref={(node) => {
+          if (node) node.dataset.interactive = "true";
+        }}
+        className={
+          "min-h-screen lg:ml-60 " +
+          (lab.settings.dark === "on"
+            ? "dark bg-background text-foreground [&_.bg-white]:bg-card [&_.bg-slate-50]:bg-muted [&_.bg-indigo-50]:bg-muted [&_.text-slate-600]:text-muted-foreground [&_.text-slate-500]:text-muted-foreground [&_.text-slate-900]:text-foreground [&_.text-indigo-700]:text-indigo-300 [&_.text-teal-700]:text-teal-300"
+            : "")
+        }
+      >
         <header className="flex min-h-16 flex-wrap items-center gap-3 border-b border-border bg-white px-[3.5%] py-3 text-sm text-slate-600">
           <Button
             variant="ghost"
             className="cursor-pointer size-9 lg:hidden"
             onClick={() => toggle(true)}
-            aria-label="Menu"
+            aria-label="Menu" aria-haspopup="dialog" aria-expanded={menu}
           >
             <Menu />
           </Button>
-          {names[org]} <ChevronRight size={15} /> {pages[page]}
-          <Badge className="ml-auto h-auto max-w-full bg-indigo-50 px-3 py-1 text-indigo-700">
-            Demo data
-          </Badge>
+          <span className="hidden items-center gap-3 sm:flex">
+            {names[org]} <ChevronRight size={15} /> {pages[page]}
+          </span>
+          <strong className="sm:hidden">InfraMesh</strong>
+          <Jump
+            key={org}
+            pages={pages}
+            resources={inventory}
+            go={(target, cloud, resource) => {
+              navigate(target);
+              if (cloud !== undefined) filter(cloud);
+              setSelected(resource ?? "");
+            }}
+          />
+          <Guide
+            viewer={lab.viewer}
+            go={(target) => {
+              filter(-1);
+              navigate(target);
+            }}
+          />
+          <Button
+            variant="ghost"
+            title="Reset demo"
+            aria-label="Reset demo"
+            onClick={() => {
+              if (window.confirm("Reset demo changes and projects?")) {
+                lab.reset();
+                void clearPractice().catch(() =>
+                  window.alert("Browser storage could not be cleared."),
+                );
+                setFiles(fixtures());
+                switchOrg(0);
+                filter(-1);
+                setPeriod(30);
+                navigate(0);
+              }
+            }}
+          >
+            <RotateCcw />
+          </Button>
+          <Link
+            href="/"
+            className="rounded-lg bg-indigo-600 px-3 py-2 font-medium text-white hover:bg-indigo-700"
+          >
+            Sign in
+          </Link>
         </header>
         <article className="mx-auto flex max-w-[1500px] flex-col gap-5 px-4 py-6 sm:px-[3.5%] sm:py-8">
           <section className="flex flex-wrap items-center gap-3">
-            <h1 className="mr-auto text-2xl font-semibold tracking-tight sm:text-[28px]">
+            <h1 id="demo-heading-main" tabIndex={-1} aria-live="polite" className="mr-auto text-2xl font-semibold tracking-tight sm:text-[28px]">
               {page === 0 ? "Cloud overview" : pages[page]}
             </h1>
+            <ApplicationCenter key={"center-" + org} {...studio} />
             {page < 7 && (
               <>
                 <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium">
                   <Cloud size={16} />
-                  <select
-                    className="h-10 min-w-0 max-w-full cursor-pointer rounded-lg border border-input bg-white px-3 text-sm text-slate-800 shadow-xs outline-none focus:ring-2 focus:ring-ring/40"
-                    aria-label="Cloud provider"
+                  <Choice
+                    label="Cloud provider"
+                    compact
                     value={provider}
-                    onChange={(e) => filter(+e.target.value)}
-                  >
-                    <option value={-1}>All providers</option>
-                    {providers.map((p, i) => (
-                      <option value={i} key={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => {
+                      filter(+v);
+                      scopeAccount("");
+                      setSelected("");
+                    }}
+                    options={[
+                      { label: "All providers", value: -1 },
+                      ...providers.map((label, i) => ({
+                        value: i,
+                        label,
+                        color: colors[i],
+                      })),
+                    ]}
+                  />
                 </label>
                 {[0, 3, 6].includes(page) && (
                   <>
                     <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium">
                       <CalendarDays size={16} />
-                      <select
-                        className="h-10 min-w-0 max-w-full cursor-pointer rounded-lg border border-input bg-white px-3 text-sm text-slate-800 shadow-xs outline-none focus:ring-2 focus:ring-ring/40"
-                        aria-label="Period"
+                      <Choice
+                        label="Period"
+                        compact
                         value={period}
-                        onChange={(e) => setPeriod(+e.target.value)}
-                      >
-                        {[30, 14, 7].map((n) => (
-                          <option key={n} value={n}>
-                            Last {n} days
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(v) => setPeriod(+v)}
+                        options={[30, 14, 7].map((n) => ({
+                          value: n,
+                          label: "Last " + n + " days",
+                        }))}
+                      />
                     </label>
                     <Button
                       className="cursor-pointer h-10 px-4 shadow-xs"
@@ -306,38 +507,193 @@ export default function Home() {
               </>
             )}
           </section>
-          {[0, 3, 6].includes(page) && (
+          <WorkspaceBar key={"bar-" + org} pages={pages} {...studio} />
+          {page === 0 && <Summary {...props} />}
+          {lab.storageError && (
+            <p role="alert">
+              Browser storage is unavailable. Changes may only last for this
+              visit.
+            </p>
+          )}
+          {page === 0 && (
+            <Button
+              variant="outline"
+              className="h-auto justify-between gap-3 border-indigo-200 bg-indigo-50/60 p-3 text-left whitespace-normal text-indigo-800"
+              onClick={() => navigate(catalog)}
+            >
+              <Grid2X2 />
+              Explore all {pages.length - 1} demo experiences
+              <ChevronRight />
+            </Button>
+          )}
+          {lab.settings.alerts === "on" &&
+            lab.settings.incident &&
+            lab.settings.incident !== "Resolved" && (
+              <Button
+                variant="outline"
+                onClick={() => navigate(pages.indexOf("Incident response"))}
+              >
+                Checkout incident · {lab.settings.incident}
+              </Button>
+            )}
+          {page === catalog && (
+            <Explorer pages={pages} lab={lab} go={navigate} />
+          )}
+          {page > catalog && (
+            <div key={page + "-" + org} className="grid min-w-0 gap-4">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <Button variant="outline" onClick={() => navigate(catalog)}>
+                  Back to all services
+                </Button>
+                <CheckCircle2 className="text-teal-600" size={17} /> Demo only ·
+                No cloud changes {lab.viewer && " · Read only"}
+              </div>
+              {titleOfPage === "Database studio" ? (
+                <>
+                  <Database lab={lab} />
+                  {!lab.viewer && <SqlSandbox />}
+                </>
+              ) : titleOfPage === "Storage explorer" ? (
+                <Storage
+                  lab={lab}
+                  files={org ? fixtures() : files}
+                  setFiles={setFiles}
+                />
+              ) : titleOfPage === "Cloud shell" ? (
+                <Shell {...studio} />
+              ) : titleOfPage === "Architecture designer" ? (
+                <Canvas {...studio} />
+              ) : recipes.some((r) => r.title === titleOfPage) ||
+                [
+                  "Virtual machines",
+                  "Kubernetes",
+                  "Account onboarding",
+                  "Source deployments",
+                  "AI planner",
+                ].includes(titleOfPage) ? (
+                <Plan {...studio} />
+              ) : (
+                <Scenarios {...studio} />
+              )}
+            </div>
+          )}
+          {page === 14 && <Networks lab={lab} go={navigate} />}
+          {page === 15 && (
+            <Monitoring
+              lab={lab}
+              spend={props.spend}
+              go={(target) => {
+                filter(-1);
+                navigate(target);
+              }}
+            />
+          )}
+          {page === 8 && !org && <Access lab={lab} />}
+          {page >= 9 && page < 14 && (
+            <LabPage {...props} key={org + "-" + page} page={page} />
+          )}
+          {page === 6 && (
+            <Card className="gap-4 p-6">
+              <h2 className="font-semibold">
+                Cloud spend report · {period} days
+              </h2>
+              {rows.map((r) => (
+                <div
+                  className="flex flex-wrap justify-between gap-2 border-t pt-3 text-sm"
+                  key={r.i}
+                >
+                  <strong>{r.name}</strong>
+                  <span>{r.count} resources</span>
+                  <span>{money((cost * r.cost) / sum("cost"))} spent</span>
+                  <span className="text-emerald-700">
+                    {money(r.saving)}/mo potential savings
+                  </span>
+                </div>
+              ))}
+              <p className="text-sm text-slate-600">
+                Export downloads the selected providers and period as CSV.
+              </p>
+            </Card>
+          )}
+          {page === 3 && (
+            <Card className="p-5">
+              <h2 className="font-semibold">Daily spend comparison</h2>
+              {rows.map((r) => (
+                <div
+                  key={r.i}
+                  className="grid grid-cols-2 gap-3 border-t pt-3 text-sm sm:grid-cols-4"
+                >
+                  <b>{r.name}</b>
+                  <span>
+                    {money((cost * r.cost) / sum("cost") / period)}/day
+                  </span>
+                  <span>
+                    {money(((cost * r.cost) / sum("cost") / period) * 30)}{" "}
+                    projected over 30 days
+                  </span>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      filter(r.i);
+                      navigate(4);
+                    }}
+                  >
+                    Find savings
+                  </Button>
+                </div>
+              ))}
+            </Card>
+          )}
+          {[0, 3].includes(page) && (
             <>
               <div className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-[repeat(auto-fit,minmax(190px,1fr))]">
-                {metrics.map(([name, value, Icon, target], i) => (
-                  <Button
-                    variant="ghost"
-                    className="cursor-pointer grid h-auto justify-items-start gap-2 rounded-2xl border border-border bg-white p-4 text-left shadow-xs hover:bg-indigo-50 sm:p-5 [&>div]:flex [&>div]:items-center [&>div]:gap-2 [&>div]:text-slate-600 [&>strong]:text-3xl"
-                    key={name}
-                    onClick={() => navigate(target)}
-                  >
-                    <div>
-                      <i className="grid size-9 shrink-0 place-items-center rounded-xl bg-indigo-50 text-primary">
-                        <Icon size={18} />
-                      </i>
-                      {name}
-                      <ArrowUpRight size={15} />
-                    </div>
-                    <strong className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-                      {value}
-                    </strong>
-                    <span className="text-xs text-muted-foreground">
-                      {
-                        [
-                          "Selected period",
-                          "Across all projects",
-                          "Connected",
-                          "Estimated monthly",
-                        ][i]
+                {lab.widgets.map((i, position) => {
+                  const [name, value, Icon, target] = metrics[i];
+                  return (
+                    <Button
+                      draggable={!lab.viewer}
+                      onDragStart={(e) =>
+                        e.dataTransfer.setData(
+                          "application/x-inframesh-widget",
+                          String(position),
+                        )
                       }
-                    </span>
-                  </Button>
-                ))}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const from = e.dataTransfer.getData(
+                          "application/x-inframesh-widget",
+                        );
+                        if (from) lab.moveWidget(Number(from), position);
+                      }}
+                      variant="ghost"
+                      className="cursor-pointer grid h-auto min-w-0 justify-items-start gap-2 rounded-2xl border border-border bg-white p-3 text-left whitespace-normal shadow-xs hover:bg-indigo-50 sm:p-5 [&>div]:flex [&>div]:items-center [&>div]:gap-2 [&>div]:text-slate-600 [&>div>svg]:hidden sm:[&>div>svg]:block sm:[&>strong]:text-3xl"
+                      key={name}
+                      onClick={() => navigate(target)}
+                    >
+                      <div>
+                        <i className="grid size-9 shrink-0 place-items-center rounded-xl bg-indigo-50 text-primary">
+                          <Icon size={18} />
+                        </i>
+                        {name}
+                        <ArrowUpRight size={15} />
+                      </div>
+                      <strong className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+                        {value}
+                      </strong>
+                      <span className="text-xs text-muted-foreground">
+                        {
+                          [
+                            "Selected period",
+                            "Across all projects",
+                            "Connected",
+                            "Estimated monthly",
+                          ][i]
+                        }
+                      </span>
+                    </Button>
+                  );
+                })}
               </div>
               <div className="grid gap-5 xl:grid-cols-[1.8fr_1fr]">
                 <Card className="panel min-w-0 gap-4 overflow-x-auto rounded-2xl border border-border bg-white p-4 shadow-xs ring-0 sm:p-6">
@@ -470,7 +826,7 @@ export default function Home() {
               </section>
               {!findings.length && (
                 <p className="text-sm leading-relaxed text-slate-600">
-                  No sample findings for this provider.
+                  No open findings for the selected providers.
                 </p>
               )}
               {findings.map((r) => (
@@ -495,8 +851,41 @@ export default function Home() {
               ))}
             </Card>
           )}
-          {(page === 1 || page === 2 || page === 8) && (
+          {page === 2 && (
+            <>
+              {account && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <Badge variant="secondary">
+                    {providers[provider]} · {account}
+                  </Badge>
+                  <Button variant="link" onClick={() => scopeAccount("")}>
+                    Show all accounts
+                  </Button>
+                </div>
+              )}
+              <Inventory
+                key={org + "-" + provider + "-" + selected + account}
+                selected={selected}
+                lab={lab}
+                rows={
+                  account
+                    ? inventory.filter((r) => r[4] === account)
+                    : inventory
+                }
+                open={(cloud, target) => {
+                  filter(cloud);
+                  navigate(target);
+                }}
+              />
+            </>
+          )}
+          {(page === 1 || page === 8) && (
             <Card className="panel min-w-0 gap-4 overflow-x-auto rounded-2xl border border-border bg-white p-4 shadow-xs ring-0 sm:p-6">
+              <p className="text-sm text-slate-600">
+                {page === 1
+                  ? "Select an account to inspect its inventory. These sample connections never access a live cloud."
+                  : "Acme Tech lets you preview the owner and reviewer workflow. Switch to Orbit Labs to explore read-only access."}
+              </p>
               <Input
                 className="h-10 w-auto min-w-32 flex-1 bg-white"
                 placeholder="Search records"
@@ -508,9 +897,7 @@ export default function Home() {
                   <TableRow>
                     {(page === 1
                       ? ["Provider", "Account", "Resources", "Status"]
-                      : page === 2
-                        ? ["Provider", "Resource", "Service", "Project"]
-                        : ["Name", "Role"]
+                      : ["Name", "Role"]
                     ).map((h) => (
                       <TableHead className="px-3 text-slate-600" key={h}>
                         {h}
@@ -519,41 +906,41 @@ export default function Home() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(page === 1
-                    ? accounts
-                    : page === 2
-                      ? inventory
-                      : org
-                        ? [
-                            ["Naveen", "Viewer"],
-                            ["Sarah", "Owner"],
-                          ]
-                        : [
-                            ["Naveen", "Owner"],
-                            ["John", "Admin"],
-                            ["David", "Cloud Engineer"],
-                            ["Sarah", "FinOps Analyst"],
-                            ["Alex", "Security Analyst"],
-                            ["Michael", "Viewer"],
-                          ]
-                  )
-                    .filter((row) =>
-                      row.join(" ").toLowerCase().includes(query.toLowerCase()),
-                    )
-                    .map((row, i) => (
-                      <TableRow key={i}>
-                        {row.map((v, k) => (
-                          <TableCell
-                            className="px-3 py-3 whitespace-normal break-words"
-                            key={k}
-                          >
-                            {v}
-                          </TableCell>
-                        ))}
-                      </TableRow>
-                    ))}
+                  {directory.map((row, i) => (
+                    <TableRow key={i}>
+                      {row.map((v, k) => (
+                        <TableCell
+                          className="px-3 py-3 whitespace-normal break-words"
+                          key={k}
+                        >
+                          {page === 1 && k === 1 ? (
+                            <Button
+                              variant="link"
+                              className="h-auto px-0 whitespace-normal text-left"
+                              aria-label={"Inspect " + row[0] + " " + v}
+                              onClick={() => {
+                                navigate(2);
+                                filter(providers.indexOf(row[0]));
+                                scopeAccount(v);
+                              }}
+                            >
+                              {v}
+                              <ChevronRight />
+                            </Button>
+                          ) : (
+                            v
+                          )}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
                 </TableBody>
               </Table>
+              {!directory.length && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  No matching records. Try a different search.
+                </p>
+              )}
             </Card>
           )}
           {page === 7 && (
@@ -591,14 +978,18 @@ export default function Home() {
                 </p>
               ))}
               <span className="text-xs text-muted-foreground">
-                Demo projects reset on reload.
+                Demo projects stay in this browser until you reset the demo.
               </span>
             </Card>
           )}
           {detail >= 0 && (
             <dialog
               className="fixed inset-0 z-50 m-auto w-[min(420px,90vw)] space-y-4 rounded-xl bg-white p-6 shadow-[0_0_0_100vmax_#11152b66] [&>button:first-child]:float-right"
-              open
+              aria-label="Recommendation details"
+              ref={(dialog) => {
+                if (dialog && !dialog.open) dialog.showModal();
+              }}
+              onCancel={() => open(-1)}
             >
               <Button
                 variant="ghost"
@@ -622,6 +1013,20 @@ export default function Home() {
                     ][detail]}
               </p>
               <Button
+                disabled={lab.viewer}
+                onClick={() => {
+                  if (!lab.exists(proposal)) lab.submit(proposal);
+                  navigate(10);
+                }}
+              >
+                {lab.viewer
+                  ? "Viewer access"
+                  : lab.exists(proposal)
+                    ? "View request"
+                    : "Request approval"}
+              </Button>
+              <Button
+                variant="outline"
                 className="cursor-pointer h-10 px-4 shadow-xs"
                 onClick={() => {
                   filter(detail);
@@ -632,6 +1037,9 @@ export default function Home() {
               </Button>
             </dialog>
           )}
+          {titleOfPage === "Infrastructure workspaces" && <IaC {...studio} />}
+          <Workflow key={"workflow-" + org + "-" + page} {...studio} />
+          <ServiceLabs key={"services-" + org + "-" + page} {...studio} />
         </article>
       </main>
     </div>

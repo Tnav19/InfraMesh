@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
-import { KeyRound, Monitor, ShieldCheck, History } from "lucide-react";
+import { KeyRound, Monitor, ShieldCheck, History, Download, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,7 @@ type Summary = {
     method: string;
     current: boolean;
   }[];
+  sso?: { issuer: string; subject: string }[];
   events: { event: string; created_at: string }[];
 };
 const root = "users/me";
@@ -308,6 +309,98 @@ export function Security({
                 )}
               </section>
             ))}
+          </Card>
+          <Card className={panel + " lg:col-span-2"}>
+            <h2 className={heading}>
+              <Download size={18} />
+              Data export & SSO bindings
+            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-muted-foreground">
+                Download a JSON copy of your profile, organizations, sessions,
+                linked SSO identities, and security activity.
+              </p>
+              <Button
+                variant="outline"
+                onClick={() =>
+                  void run(async () => {
+                    const res = await fetch("/api/v1/users/me/export", {
+                      credentials: "include",
+                    });
+                    if (!res.ok) throw new Error("Export failed");
+                    const blob = await res.blob();
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement("a");
+                    link.href = url;
+                    link.download = "inframesh-account-export.json";
+                    link.click();
+                    URL.revokeObjectURL(url);
+                  }, "Account export downloaded.")
+                }
+              >
+                <Download size={15} />
+                Export my data
+              </Button>
+            </div>
+            {(data.sso?.length ?? 0) > 0 && (
+              <form
+                className="grid gap-3 border-t pt-4"
+                onSubmit={(e) => {
+                  const body = fields(e);
+                  void run(async () => {
+                    await api(root + "/sso", "DELETE", body);
+                  }, "SSO identity unlinked.");
+                }}
+              >
+                <p className="text-sm font-medium">Linked SSO identities</p>
+                {data.sso?.map((s) => (
+                  <p
+                    key={s.issuer + s.subject}
+                    className="break-all text-xs text-muted-foreground"
+                  >
+                    {s.issuer} · {s.subject}
+                  </p>
+                ))}
+                <CurrentPassword />
+                {data.enabled && <Factor />}
+                <Button variant="outline" type="submit" className="w-fit">
+                  Unlink SSO
+                </Button>
+              </form>
+            )}
+          </Card>
+          <Card className={panel + " border-red-200 lg:col-span-2"}>
+            <h2 className={heading + " text-red-700"}>
+              <Trash2 size={18} />
+              Delete account
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Permanently removes your credentials, sessions, MFA secrets, and
+              SSO links. Delete any organizations you own first. Organization
+              audit logs retain anonymized entries.
+            </p>
+            <form
+              className="grid max-w-md gap-3"
+              onSubmit={(e) => {
+                const body = fields(e);
+                if (
+                  !confirm(
+                    "Permanently delete your InfraMesh account? This cannot be undone.",
+                  )
+                )
+                  return;
+                void run(async () => {
+                  await api(root, "DELETE", body);
+                  signedOut();
+                }, "");
+              }}
+            >
+              <CurrentPassword />
+              {data.enabled && <Factor />}
+              <Button variant="destructive" type="submit" className="w-fit">
+                Delete my account
+              </Button>
+            </form>
           </Card>
           <Card className={panel + " lg:col-span-2"}>
             <h2 className={heading}>

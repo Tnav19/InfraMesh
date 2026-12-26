@@ -1,5 +1,7 @@
 # InfraMesh
 
+Explore the [interactive demo walkthrough](docs/demo.md) for a credential-free tour of the dashboard, approval workflow and recovery drills.
+
 See [application releases and production gates](docs/releases.md) for the container and function workflow, provider requirements, recovery limits and mock test procedure.
 
 See [existing resource imports](docs/imports.md) for inventory adoption, drift review, power permissions and versioned deployment choices.

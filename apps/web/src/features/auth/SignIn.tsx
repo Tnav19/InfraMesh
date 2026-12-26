@@ -616,6 +616,15 @@ export function SignIn({
             <Link href="/demo" className="hover:text-slate-900">
               Live demo
             </Link>
+            <Link href="/terms" className="hover:text-slate-900">
+              Terms
+            </Link>
+            <Link href="/privacy" className="hover:text-slate-900">
+              Privacy
+            </Link>
+            <Link href="/dpa" className="hover:text-slate-900">
+              DPA
+            </Link>
           </div>
         </div>
       </footer>

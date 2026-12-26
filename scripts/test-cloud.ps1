@@ -36,6 +36,12 @@ try {
     try {
         $env:TEST_AWS = "1"
         Invoke-CloudTest { node tests/workspace.mjs }
+        Invoke-CloudTest { node tests/demo.mjs }
+        Invoke-CloudTest { node tests/catalog.mjs }
+        Invoke-CloudTest { bun test tests/lifecycle.test.mjs }
+        Invoke-CloudTest { node tests/workflows.mjs }
+        Invoke-CloudTest { node tests/center.mjs }
+        Invoke-CloudTest { node tests/labs.mjs }
     } finally { Pop-Location }
 } catch {
     docker compose -f compose.test.yaml logs --tail 250 backend db worker 2>&1 |

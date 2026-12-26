@@ -301,6 +301,7 @@ pub async fn overview(State(a): State<App>, h: HeaderMap) -> Api {
  'enabled',mfa_secret IS NOT NULL,
  'remaining',(SELECT count(*) FROM recovery_codes WHERE user_id=$1),
  'sessions',(SELECT jsonb_agg(jsonb_build_object('id',id,'current',id=$2,'device',device,'created',created_at,'last',last_used,'method',method) ORDER BY last_used DESC) FROM sessions WHERE user_id=$1 AND expires>now()),
+ 'sso',coalesce((SELECT jsonb_agg(jsonb_build_object('issuer',issuer,'subject',subject)) FROM oidc_identities WHERE user_id=$1),'[]'),
  'events',coalesce((SELECT jsonb_agg(e) FROM (SELECT event,created_at FROM account_activity WHERE user_id=$1 ORDER BY id DESC LIMIT 50)e),'[]')
  ) FROM users WHERE id=$1").bind(id).bind(sid).fetch_one(&a.db).await?;
     Ok(Json(value))
@@ -345,4 +346,71 @@ pub async fn revoke_others(State(a): State<App>, h: HeaderMap) -> Api {
     invalidate_others(&mut tx, id, session_id(&a, &h)?).await?;
     event(&mut tx, id, "Signed out other devices").await?;
     done(tx, 1).await
+}
+
+pub async fn unlink_sso(State(a): State<App>, h: HeaderMap, Json(c): Json<Proof>) -> Api {
+    let (mut tx, uid) = confirm(&a, &h, c.password).await?;
+    if !factor(&a, &mut tx, uid, &c.code).await? {
+        return Err(BAD_CODE);
+    }
+    let n = sqlx::query("DELETE FROM oidc_identities WHERE user_id=$1")
+        .bind(uid)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    if n > 0 {
+        event(&mut tx, uid, "SSO identity unlinked").await?;
+    }
+    done(tx, n).await
+}
+
+pub async fn export_data(State(a): State<App>, h: HeaderMap) -> Api<Response> {
+    let uid = user(&a, &h).await?;
+    let payload: Value = sqlx::query_scalar("SELECT export_user_data($1)")
+        .bind(uid)
+        .fetch_one(&a.db)
+        .await?;
+    let body = serde_json::to_string_pretty(&payload).map_err(|_| INTERNAL)?;
+    let mut res = (StatusCode::OK, body).into_response();
+    res.headers_mut().insert(
+        header::CONTENT_TYPE,
+        "application/json; charset=utf-8".parse().unwrap(),
+    );
+    res.headers_mut().insert(
+        header::CONTENT_DISPOSITION,
+        "attachment; filename=\"inframesh-account-export.json\""
+            .parse()
+            .unwrap(),
+    );
+    Ok(res)
+}
+
+pub async fn delete_account(
+    State(a): State<App>,
+    h: HeaderMap,
+    Json(c): Json<Proof>,
+) -> Api<Response> {
+    let (mut tx, uid) = confirm(&a, &h, c.password).await?;
+    if !factor(&a, &mut tx, uid, &c.code).await? {
+        return Err(BAD_CODE);
+    }
+    let owns: bool = sqlx::query_scalar("SELECT owns_any_workspace($1)")
+        .bind(uid)
+        .fetch_one(&mut *tx)
+        .await?;
+    if owns {
+        return Err(Error(
+            409,
+            "Delete your owned organizations before deleting your account.",
+        ));
+    }
+    let removed: bool = sqlx::query_scalar("SELECT anonymize_user_account($1)")
+        .bind(uid)
+        .fetch_one(&mut *tx)
+        .await?;
+    if !removed {
+        return Err(Error(409, "Unable to delete account."));
+    }
+    tx.commit().await?;
+    Ok(cookies(&a, "", ""))
 }

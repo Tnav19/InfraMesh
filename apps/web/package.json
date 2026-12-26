@@ -15,13 +15,16 @@
     "lucide-react": "^1.96.0",
     "next": "16.5.3",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "sql.js": "^1.17.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/sql.js": "^1.16.1",
+    "axe-core": "4.14.1",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "playwright-core": "^1.66.1",

@@ -28,7 +28,7 @@ A client administrator creates a statement for a closed month. The report freeze
 
 Leave ALLOW_SERVICE_OPERATIONS, ALLOW_LIVE_CLOUDS and ALLOW_LIVE_WRITES false until independently validated. Testing always refuses external execution. Production refuses simulation. No live credentials or cloud API client belongs in the browser.
 
-For the optional native backup and reader adapters see [application releases and production gates](releases.md). With ALLOW_NATIVE_SERVICES enabled, the worker uses the pinned management profile for those three actions. Unsupported native requests fail closed. The following service configuration applies to delegated operations, including restore and failover.
+For the optional native backup and reader adapters see [application releases and production gates](releases.md). With ALLOW_NATIVE_SERVICES enabled, the worker uses the pinned management profile for those three actions. Unsupported native requests fail closed. The following service configuration applies to delegated operations, including restore and failover when ALLOW_NATIVE_RECOVERY is off.
 
 The worker expects an operator-managed service at https://{host}/v1/operations. Mount /run/inframesh/{link_id}/services read-only with ca.pem, client.pem, client.key and config.json. The JSON declares org_id, provider, host and accounts keyed by approved native account. Each account declares allowed actions and a readers map from organization user IDs to preapproved cloud identities. The mounted directory is a privileged trust boundary. Rotate it only after revoking grants and draining approvals.
 
