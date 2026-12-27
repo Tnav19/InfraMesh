@@ -24,27 +24,75 @@ try {
   const ready = () => p.locator("main[data-interactive=true]").waitFor();
   await ready();
   const click = (name) => p.getByRole("button", { name, exact: true }).click();
-await p.addScriptTag({path:"node_modules/axe-core/axe.min.js"})
-const issues=[]
-async function audit(name){
-await p.waitForTimeout(320)
-const violations=await p.evaluate(async()=> (await window.axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21a","wcag21aa"]}})).violations.map(v=>[v.id,v.nodes.length,v.nodes.slice(0,3).map(n=>[n.html.slice(-130),n.failureSummary.slice(0,155)])]))
-if(violations.length){console.log(name,JSON.stringify(violations));issues.push(name)}
+  await p.addScriptTag({ path: "node_modules/axe-core/axe.min.js" });
+  const issues = [];
+  async function audit(name) {
+    await p.waitForTimeout(320);
+    const violations = await p.evaluate(async () =>
+      (
+        await window.axe.run(document, {
+          runOnly: {
+            type: "tag",
+            values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
+          },
+        })
+      ).violations.map((v) => [
+        v.id,
+        v.nodes.length,
+        v.nodes
+          .slice(0, 3)
+          .map((n) => [n.html.slice(-130), n.failureSummary.slice(0, 155)]),
+      ]),
+    );
+    if (violations.length) {
+      console.log(name, JSON.stringify(violations));
+      issues.push(name);
+    }
+  }
+  await audit("Overview");
+  await p.getByRole("link", { name: "Skip to workspace" }).press("Enter");
+  assert.equal(
+    await p.evaluate(() => document.activeElement.id),
+    "demo-heading-main",
+  );
+  await p.keyboard.press("Control+k");
+  await p.getByLabel("Find a page or resource").fill("Resources");
+  await p.getByRole("status").filter({ hasText: "Resources, 1 of" }).waitFor();
+  await p.keyboard.press("Escape");
+  for (const name of ["Resources", "Monitoring", "All services"]) {
+    await click(name);
+    await audit(name);
+  }
+  await click("Operations center");
+  await audit("Dialog");
+  await p.keyboard.press("Escape");
+  await click("Overview");
+  await click("Customize workspace");
+  await p.getByRole("switch", { name: "Dark theme" }).click();
+  await p.keyboard.press("Escape");
+  await audit("Dark");
+  await p.setViewportSize({ width: 375, height: 812 });
+  const menu = p.getByRole("button", { name: "Menu", exact: true });
+  await menu.press("Enter");
+  await audit("Mobile navigation");
+  const dialog = p.getByRole("dialog", { name: "Workspace navigation" });
+  for (let i = 0; i < 24; i++) {
+    await p.keyboard.press("Tab");
+    assert.ok(
+      await dialog.evaluate((el) => el.contains(document.activeElement)),
+      "Focus escaped the mobile navigation",
+    );
+  }
+  await p.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  await p.waitForFunction(
+    () => document.activeElement?.getAttribute("aria-label") === "Menu",
+    null,
+    { timeout: 3000 },
+  );
+  assert.deepEqual(errors, []);
+  assert.deepEqual(issues, []);
+  console.log("Accessibility checks passed");
+} finally {
+  await browser.close();
 }
-await audit("Overview")
-for(const name of ["Resources","Monitoring","All services"]){await click(name);await audit(name)}
-await click("Operations center")
-await audit("Dialog")
-await p.keyboard.press("Escape")
-await click("Overview")
-await click("Customize workspace")
-await p.getByRole("switch",{name:"Dark theme"}).click()
-await p.keyboard.press("Escape")
-await audit("Dark")
-await p.setViewportSize({width:375,height:812})
-await click("Menu")
-await audit("Mobile navigation")
-assert.deepEqual(errors,[])
-assert.deepEqual(issues,[])
-console.log("Accessibility checks passed")
-}finally{await browser.close()}

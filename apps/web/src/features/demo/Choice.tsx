@@ -51,18 +51,23 @@ export function Choice({
           "min-w-0 max-w-full cursor-pointer gap-3 bg-white px-3 shadow-xs transition-colors hover:border-indigo-300 data-[size=default]:h-10 data-popup-open:border-ring data-popup-open:ring-2 data-popup-open:ring-ring/20 [&_svg]:transition-transform data-popup-open:[&_svg]:rotate-180 motion-reduce:[&_svg]:transition-none",
           compact ? "w-fit" : "w-full",
           dark &&
-            "border-transparent bg-white/10 text-white shadow-none hover:border-white/20 data-popup-open:border-white/30 [&_svg]:text-indigo-200",
+            "data-[size=default]:h-[60px] rounded-xl border-white/10 bg-white/5 text-white shadow-none hover:border-white/20 data-popup-open:border-white/30 [&_svg]:text-indigo-200",
         )}
       >
         {dark && (
           <span>
-            <Building2 />
+            <Building2 className="size-8 rounded-lg bg-white/10 p-1.5" />
           </span>
         )}
         <SelectValue className="min-w-0">
           {(v) => (
-            <span className="truncate">
+            <span className="grid truncate text-[13px]">
               {items.find((o) => o.value === v)?.label}
+              {dark && (
+                <span className="text-[11px] text-slate-300">
+                  Demo workspace
+                </span>
+              )}
             </span>
           )}
         </SelectValue>
@@ -92,7 +97,7 @@ export function Choice({
               />
             )}
             <span className="grid min-w-0 gap-0.5">
-              <span className="truncate">{o.label}</span>
+              <span className="grid truncate text-[13px]">{o.label}</span>
               {o.hint && (
                 <span className="text-xs whitespace-normal text-slate-500">
                   {o.hint}

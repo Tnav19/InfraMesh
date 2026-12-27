@@ -52,10 +52,12 @@ function FilePreview({ item }: { item: ObjectFile }) {
   );
 }
 export function Storage({
+  initialCloud = 0,
   lab,
   files,
   setFiles,
 }: {
+  initialCloud?: number;
   lab: StudioProps["lab"];
   files: ObjectFile[];
   setFiles: (f: ObjectFile[]) => void;
@@ -70,7 +72,7 @@ export function Storage({
   const [newName, rename] = useState(""),
     [preview, inspect] = useState<ObjectFile>(),
     [selected, mark] = useState<ObjectFile[]>([]);
-  const [bucket, select] = useState(buckets[0]),
+  const [bucket, select] = useState(buckets[initialCloud]),
     [folder, setFolder] = useState(""),
     [query, search] = useState(""),
     [message, tell] = useState("");

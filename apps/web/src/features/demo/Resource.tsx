@@ -21,6 +21,7 @@ import {
 } from "./lifecycle";
 import { regions, clouds, currency, type Lab } from "./useLab";
 import { Pick, panel, download } from "./Plans";
+import { ResourceIcon } from "./ProviderArt";
 import { pageOf } from "./catalog";
 import { Machine } from "./Machine";
 
@@ -93,8 +94,15 @@ export function Resource({
           <ArrowLeft />
           Inventory
         </Button>
-        <h2 className="break-all text-xl font-semibold">{asset.name}</h2>
-        <Badge variant="secondary">{asset.state}</Badge>
+        <ResourceIcon i={cloud} type={asset.type} />
+        <h2 className="break-all text-[26px] font-semibold">{asset.name}</h2>
+        <Badge
+          variant="secondary"
+          className={running ? "bg-emerald-50 text-emerald-800" : ""}
+        >
+          ● {asset.state}
+        </Badge>
+        <Badge className="bg-orange-50 text-amber-800">Demo resource</Badge>
         <span className="text-sm text-muted-foreground">
           {asset.type} · {asset.region}
         </span>
@@ -174,20 +182,29 @@ export function Resource({
           ))}
         </TabsList>
         <TabsContent value="Overview">
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 xl:grid-cols-[1.7fr_1fr]">
             <Card className={panel}>
-              <b>Resource summary</b>
-              <p>Project · {row[3]}</p>
-              <p>Account · {row[4]}</p>
-              <p>
-                {c.units} vCPU · {c.disk} GB · {c.replicas} replicas
-              </p>
-              <p>
-                {c.image} · {c.zone}
-              </p>
-              <strong>
-                {currency(monthly(asset))}/month · Sample estimate
-              </strong>
+              <h3 className="text-base font-semibold">
+                Resource configuration
+              </h3>
+              <div className="grid gap-x-3 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+                {[
+                  ["Project", row[3]],
+                  ["Account", row[4]],
+                  ["Zone", c.zone],
+                  ["Image", c.image],
+                  ["Compute", c.units + " vCPU"],
+                  ["Storage", c.disk + " GB"],
+                  ["Network", c.network],
+                  ["Replicas", c.replicas],
+                  ["Monthly estimate", currency(monthly(asset))],
+                ].map(([k, v]) => (
+                  <div key={k} className="grid gap-1">
+                    <span className="text-xs text-muted-foreground">{k}</span>
+                    <strong>{v}</strong>
+                  </div>
+                ))}
+              </div>
               <Button
                 onClick={() =>
                   open(

@@ -29,10 +29,10 @@ export function Scenarios({ title, lab, go }: StudioProps) {
             <span className="mr-auto">
               {
                 [
+                  "Discovered resources",
                   "Cloud spend",
-                  "Resources",
-                  "Cloud accounts",
                   "Potential savings",
+                  "Pending approvals",
                 ][w]
               }
             </span>

@@ -16,7 +16,8 @@ export function Jump({ pages, resources, go }: Props) {
   const [text, query] = useState("");
   const [cursor, select] = useState(0);
   function open() {
-    if (document.querySelector("dialog[open], [role=dialog][data-open]")) return;
+    if (document.querySelector("dialog[open], [role=dialog][data-open]"))
+      return;
     query("");
     select(0);
     dialog.current?.showModal();
@@ -59,18 +60,27 @@ export function Jump({ pages, resources, go }: Props) {
   }
   return (
     <>
-      <Button
-        className="hidden min-w-44 justify-start gap-2 text-slate-600 md:flex"
-        variant="outline"
-        onClick={open}
-        aria-keyshortcuts="Control+k Meta+k" aria-label="Search workspace"
-      >
-        <Search />
-        Search<kbd aria-hidden="true" className="ml-auto text-xs">Ctrl K</kbd>
-      </Button>
+      <div className="relative hidden text-slate-600 md:block">
+        <Button
+          className="w-64 xl:w-[322px] justify-start gap-2 pr-14 text-xs text-inherit bg-muted shadow-none"
+          variant="outline"
+          onClick={open}
+          aria-keyshortcuts="Control+k Meta+k"
+          aria-label="Search workspace"
+        >
+          <Search />
+          Search workspace
+        </Button>
+        <kbd
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs"
+        >
+          Ctrl K
+        </kbd>
+      </div>
       <dialog
         ref={dialog}
-        aria-keyshortcuts="Control+k Meta+k" aria-label="Search workspace"
+        aria-label="Search workspace"
         className="m-auto w-[min(540px,92vw)] rounded-2xl p-4 shadow-xl backdrop:bg-slate-950/40"
       >
         <div className="flex items-center gap-2">
@@ -108,7 +118,12 @@ export function Jump({ pages, resources, go }: Props) {
             <X />
           </Button>
         </div>
-        <div className="sr-only" role="status">{links[cursor]?links[cursor].name+", "+(cursor+1)+" of "+links.length:"No results"}</div><div className="mt-3 grid max-h-[54vh] gap-1 overflow-y-auto">
+        <div className="sr-only" role="status">
+          {links[cursor]
+            ? links[cursor].name + ", " + (cursor + 1) + " of " + links.length
+            : "No results"}
+        </div>
+        <div className="mt-3 grid max-h-[54vh] gap-1 overflow-y-auto">
           {links.map(({ name, scope }, i) => (
             <button
               type="button"

@@ -42,6 +42,7 @@ try {
         Invoke-CloudTest { node tests/workflows.mjs }
         Invoke-CloudTest { node tests/center.mjs }
         Invoke-CloudTest { node tests/labs.mjs }
+        Invoke-CloudTest { node tests/accessibility.mjs }
     } finally { Pop-Location }
 } catch {
     docker compose -f compose.test.yaml logs --tail 250 backend db worker 2>&1 |

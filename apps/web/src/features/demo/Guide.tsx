@@ -47,11 +47,11 @@ export function Guide({
       <Button
         aria-label="Demo guide"
         variant="ghost"
-        className="ml-auto gap-1.5 rounded-full bg-secondary px-2 text-xs text-secondary-foreground hover:bg-muted sm:px-3"
+        className="size-8 p-0 text-muted-foreground"
         onClick={() => ref.current?.showModal()}
       >
         <CircleHelp />
-        Demo guide
+        <span className="sr-only">Demo guide</span>
       </Button>
       <dialog
         ref={ref}

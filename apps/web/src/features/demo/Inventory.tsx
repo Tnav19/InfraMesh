@@ -6,7 +6,14 @@ import { Choice } from "@/features/demo/Choice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
-import { ChevronRight, Box } from "lucide-react";
+import { Art, ResourceIcon } from "./ProviderArt";
+import {
+  ChevronRight,
+  Layers,
+  Server,
+  Database,
+  HardDrive,
+} from "lucide-react";
 import { clouds, regions, type Lab } from "./useLab";
 
 export function Inventory({
@@ -30,11 +37,58 @@ export function Inventory({
     [chosen, pick] = useState<string[] | undefined>(() =>
       rows.find((r) => r[1] === selected),
     );
+  const [group, setGroup] = useState("All resources"),
+    [status, setStatus] = useState("All statuses"),
+    [region, setRegion] = useState("All regions");
+  const categories = [
+    "All resources",
+    "Compute",
+    "Storage",
+    "Databases",
+    "Other",
+  ];
+  const category = (r: string[]) =>
+    [
+      "EC2",
+      "VM",
+      "Compute",
+      "Virtual machines",
+      "Container",
+      "Kubernetes",
+    ].includes(r[2])
+      ? "Compute"
+      : ["S3", "Blob", "Storage"].includes(r[2])
+        ? "Storage"
+        : ["SQL", "RDS", "Cloud SQL", "Managed databases"].includes(r[2])
+          ? "Databases"
+          : "Other";
+  const location = (r: string[]) =>
+    lab.assets[assetKey(r)]?.region ??
+    lab.applied.find((c) => String(c.id) === r[5])?.region ??
+    regions[clouds.indexOf(r[0])];
+  const state = (r: string[]) =>
+    lab.assets[assetKey(r)]?.state === "Stopped"
+      ? "Stopped"
+      : category(r) === "Storage"
+        ? "Healthy"
+        : category(r) === "Databases"
+          ? "Available"
+          : "Running";
+  function refresh() {
+    setOffset(0);
+    pick(undefined);
+  }
   const filtered = rows
     .filter(
       (r) =>
         (!type || r[2] === type) &&
-        r.join(" ").toLowerCase().includes(search.trim().toLowerCase()),
+        (group === "All resources" || category(r) === group) &&
+        (status === "All statuses" || state(r) === status) &&
+        (region === "All regions" || region === location(r)) &&
+        [...r, location(r), lab.assets[assetKey(r)]?.config.tag]
+          .join(" ")
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()),
     )
     .sort(
       (a, b) => Number(b[2] === "Container") - Number(a[2] === "Container"),
@@ -80,6 +134,58 @@ export function Inventory({
     );
   return (
     <>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[Layers, Server, HardDrive, Database].map((Icon, k) => (
+          <button
+            key={k}
+            onClick={() => {
+              setGroup(categories[k]);
+              refresh();
+            }}
+            className="relative cursor-pointer rounded-2xl border bg-card p-4 text-left hover:border-primary"
+          >
+            <Icon className="absolute top-3 right-3 hidden size-8 rounded-lg bg-secondary p-1.5 text-primary sm:block" />
+            <span className="text-xs text-muted-foreground">
+              {categories[k]}
+            </span>
+            <strong className="block text-[27px]">
+              {rows
+                .filter((r) => !k || category(r) === categories[k])
+                .length.toLocaleString("en-US")}
+            </strong>
+            <span className="text-xs text-muted-foreground">
+              {
+                [
+                  "Current scope",
+                  "VMs and containers",
+                  "Buckets and blobs",
+                  "Managed databases",
+                ][k]
+              }
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-4 border-b">
+        {categories
+          .filter(
+            (g) => g !== "Other" || rows.some((r) => category(r) === "Other"),
+          )
+          .map((g) => (
+            <button
+              key={g}
+              type="button"
+              aria-pressed={g === group}
+              onClick={() => {
+                setGroup(g);
+                refresh();
+              }}
+              className="cursor-pointer border-b-2 border-transparent px-1 py-2 text-[13px] text-muted-foreground aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-primary"
+            >
+              {g}
+            </button>
+          ))}
+      </div>
       <div className="flex flex-wrap gap-2">
         <Button onClick={() => open(0, pageOf("Virtual machines"))}>
           Create VM
@@ -176,12 +282,12 @@ export function Inventory({
           </details>
         )}
       </div>
-      <div className="grid items-start gap-4 xl:grid-cols-[1fr_300px]">
+      <div className="grid min-w-0 items-start gap-4">
         <Card className="min-w-0 gap-3 border border-border p-4 shadow-xs ring-0">
           <div className="flex flex-wrap gap-2">
             <Input
               className="min-w-36 flex-1"
-              placeholder="Search resources or projects"
+              placeholder="Search name, ID, project or tag"
               aria-label="Search inventory"
               value={search}
               onChange={(e) => {
@@ -189,6 +295,34 @@ export function Inventory({
                 setOffset(0);
                 pick(undefined);
               }}
+            />
+            <Choice
+              label="Region"
+              compact
+              value={region}
+              onChange={(v) => {
+                setRegion(v);
+                refresh();
+              }}
+              options={["All regions", ...new Set(rows.map(location))].map(
+                (label) => ({ label, value: label }),
+              )}
+            />
+            <Choice
+              label="Status"
+              compact
+              value={status}
+              onChange={(v) => {
+                setStatus(v);
+                refresh();
+              }}
+              options={[
+                "All statuses",
+                "Running",
+                "Available",
+                "Healthy",
+                "Stopped",
+              ].map((label) => ({ label, value: label }))}
             />
             <Choice
               label="Service"
@@ -235,28 +369,67 @@ export function Inventory({
               No matches. Try another name or service.
             </p>
           )}
-          {filtered.slice(start, start + 12).map((r) => (
-            <button
-              key={assetKey(r)}
-              className="flex cursor-pointer items-center gap-3 rounded-lg border-t border-border px-2 py-3 text-left text-sm hover:bg-slate-50 aria-pressed:bg-indigo-50"
-              aria-pressed={chosen?.[1] === r[1] && chosen?.[0] === r[0]}
-              onClick={() => pick(r)}
-            >
-              <Box size={18} className="shrink-0 text-indigo-600" />
-              <span className="mr-auto grid break-all">
-                <b>{r[1]}</b>
-                <span className="text-xs text-slate-500">
-                  {r[0]} · {r[2]}
-                  {lab.assets[assetKey(r)]?.state === "Stopped" && " · Stopped"}
+          <div className="hidden grid-cols-[1.6fr_1fr_1fr_1fr_1fr_.8fr_18px] items-center gap-2 rounded-lg bg-muted px-3 py-2 text-[11px] font-semibold text-muted-foreground lg:grid">
+            {[
+              "Resource",
+              "Provider",
+              "Service",
+              "Region",
+              "Environment",
+              "State",
+              "",
+            ].map((h) => (
+              <span key={h}>{h}</span>
+            ))}
+          </div>
+          <div className="divide-y divide-border">
+            {filtered.slice(start, start + 12).map((r) => (
+              <button
+                key={assetKey(r)}
+                className="grid w-full cursor-pointer grid-cols-[1fr_auto_16px] items-center gap-2 px-2 py-3 text-left text-[13px] hover:bg-muted aria-pressed:bg-secondary lg:grid-cols-[1.6fr_1fr_1fr_1fr_1fr_.8fr_18px] lg:px-3"
+                aria-pressed={!!chosen && assetKey(chosen) === assetKey(r)}
+                onClick={() => {
+                  pick(r);
+                  document
+                    .getElementById("demo-heading-main")
+                    ?.scrollIntoView();
+                }}
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <ResourceIcon i={clouds.indexOf(r[0])} type={r[2]} />
+                  <span className="grid min-w-0">
+                    <b className="break-all">{r[1]}</b>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {r[3]}
+                    </span>
+                  </span>
                 </span>
-              </span>
-              <span className="hidden truncate text-xs sm:block">{r[3]}</span>
-              <ChevronRight size={16} />
-            </button>
-          ))}
+                <span className="hidden items-center gap-2 lg:flex">
+                  <Art i={clouds.indexOf(r[0])} size={28} />
+                  {r[0]}
+                </span>
+                <span className="hidden lg:block">{r[2]}</span>
+                <span className="hidden lg:block">{location(r)}</span>
+                <span className="hidden lg:block">
+                  {r[4].split(" ").at(-1)}
+                </span>
+                <span
+                  className={
+                    "w-fit rounded-md px-2 py-1 text-[11px] font-semibold " +
+                    (state(r) === "Stopped"
+                      ? "bg-muted text-muted-foreground"
+                      : "bg-emerald-50 text-emerald-800")
+                  }
+                >
+                  ● {state(r)}
+                </span>
+                <ChevronRight size={15} />
+              </button>
+            ))}
+          </div>
         </Card>
         <Card
-          className={`order-first min-w-0 gap-3 border border-border p-5 text-sm shadow-xs ring-0 xl:sticky xl:top-5 xl:order-last xl:grid ${chosen ? "grid" : "hidden"}`}
+          className={`order-first min-w-0 gap-3 border border-border p-5 text-sm shadow-xs ring-0  ${chosen ? "grid" : "hidden"}`}
         >
           {chosen ? (
             details()
@@ -281,6 +454,9 @@ export function Inventory({
         <span>Project · {chosen[3]}</span>
         <span>Account · {chosen[4]}</span>
         <Button onClick={() => visit(chosen)}>Manage resource</Button>
+        <Button variant="outline" onClick={() => pick(undefined)}>
+          Close details
+        </Button>
         {release && (
           <p>
             {release.detail} · ${release.cost}/mo

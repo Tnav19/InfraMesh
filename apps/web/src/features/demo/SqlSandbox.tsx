@@ -59,8 +59,10 @@ export function SqlSandbox() {
     <Card className={panel}>
       <h2 className="font-semibold">SQLite practice database</h2>
       <p className="text-sm text-muted-foreground">
-        Independent in-memory database with customers and orders. Save a checkpoint before leaving to reopen your tables. Use a checkpoint only after committing transactions. Use sample values only. Results limited to 100
-        rows.
+        Independent in-memory database with customers and orders. Save a
+        checkpoint before leaving to reopen your tables. Use a checkpoint only
+        after committing transactions. Use sample values only. Results limited
+        to 100 rows.
       </p>
       <div className="flex flex-wrap gap-2">
         {Object.entries({

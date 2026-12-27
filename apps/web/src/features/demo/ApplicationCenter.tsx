@@ -47,9 +47,14 @@ export function ApplicationCenter({ lab, go }: StudioProps) {
   }
   return (
     <>
-      <Button variant="outline" onClick={() => set(true)}>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Operations center"
+        title="Operations center"
+        onClick={() => set(true)}
+      >
         <ArrowRightLeft />
-        Operations center
       </Button>
       <Dialog open={open} onOpenChange={set}>
         <DialogContent

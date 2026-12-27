@@ -57,7 +57,8 @@ Open Operations center and choose a Workspace tool for the additional exercises.
 - [x] Mobile menu, guided demo, widget ordering, notes, saved preferences and local reset
 - [x] Save eight inventory queries and reopen up to five recent resources in the current scope. Reorder the four overview cards by dragging.
 - [x] Customize workspace supports named metric dashboards, pinned page shortcuts and a dark theme.
-- [ ] Review contrast across all pages and third-party popups
+- [x] Scan the overview, inventory, monitoring, catalog, Operations center dialog, dark overview and mobile navigation with axe-core in Chrome. Verify skip navigation, search result announcements, keyboard focus containment and Escape focus restoration.
+- [ ] Review remaining pages and third-party popups for contrast and keyboard behavior. Perform manual assistive technology testing.
 - [x] Set approval and incident reminders, open contextual help and choose a numeric locale. Spanish shortcut labels and keyboard dialog dismissal are available.
 - [ ] Full UI translation, screen-reader review and formal accessibility certification
 
@@ -190,6 +191,7 @@ node tests/catalog.mjs
 node tests/workflows.mjs
 node tests/center.mjs
 node tests/labs.mjs
+node tests/accessibility.mjs
 bunx tsc --noEmit
 bunx eslint src/features/demo src/app/demo
 ```

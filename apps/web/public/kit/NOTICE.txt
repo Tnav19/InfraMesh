@@ -1,0 +1,10 @@
+
+ARTWORK / ATTRIBUTION
+AWS official architecture icons: https://aws.amazon.com/architecture/icons/
+Microsoft Azure official icons: https://learn.microsoft.com/en-us/azure/architecture/icons/
+Google Cloud official product icons: https://cloud.google.com/icons
+Provider brand logo SVGs: https://github.com/gilbarbara/logos (AWS, Azure, Google Cloud)
+UI glyphs: https://github.com/lucide-icons/lucide (ISC license). 
+Provider brand marks and service icons remain property of their respective owners.
+Use in this mockup identifies providers/services, not affiliation or endorsement.
+Review each provider's brand guidelines and permitted use before publishing a product.

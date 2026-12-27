@@ -1,3 +1,4 @@
+import { Art, ResourceIcon } from "./ProviderArt";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,8 +47,13 @@ export function download(name: string, blob: Blob) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export function Plan({ lab, go, title }: StudioProps) {
-  const [cloud, setCloud] = useState(0),
+export function Plan({
+  lab,
+  go,
+  title,
+  initialCloud = 0,
+}: StudioProps & { initialCloud?: number }) {
+  const [cloud, setCloud] = useState(initialCloud),
     [name, rename] = useState("checkout-prod"),
     [project, pick] = useState(lab.projects[lab.viewer ? 1 : 0][0]);
   const [custom, edit] = useState<Record<string, string>>({});
@@ -188,11 +194,55 @@ export function Plan({ lab, go, title }: StudioProps) {
     (c) => c.service === title && c.cloud === cloud && c.name === draft.name,
   );
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-[1.35fr_1fr]">
+    <div className="grid items-start gap-5 xl:grid-cols-[1.85fr_1fr]">
+      <ol className="grid grid-cols-3 gap-2 xl:col-span-2">
+        {["Choose service", "Configure", "Review & deploy"].map((v, i) => (
+          <li
+            key={v}
+            aria-current={i === 1 ? "step" : undefined}
+            className="flex items-center gap-2 text-xs sm:text-sm"
+          >
+            <span
+              className={
+                "grid size-8 shrink-0 place-items-center rounded-full border font-semibold " +
+                (i === 2 ? "bg-card" : "bg-primary text-primary-foreground")
+              }
+            >
+              {i === 0 ? "✓" : i + 1}
+            </span>
+            <span className="grid">
+              <b>{v}</b>
+              <span className="hidden text-xs text-muted-foreground sm:inline">
+                {[title, "Provider & settings", "Plan and approval"][i]}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ol>
       <Card className={panel}>
-        <strong>
-          {recipe.native[cloud]} · {locations[location]}
-        </strong>
+        <h2 className="text-base font-semibold">
+          {vm
+            ? "Machine configuration"
+            : recipe.native[cloud] + " · " + locations[location]}
+        </h2>
+        {vm && (
+          <div className="grid gap-2 sm:grid-cols-3">
+            {clouds.map((c, i) => (
+              <button
+                key={c}
+                onClick={() => setCloud(i)}
+                aria-pressed={cloud === i}
+                className="flex cursor-pointer items-center gap-2 rounded-xl border p-3 text-left aria-pressed:bg-secondary aria-pressed:ring-2 aria-pressed:ring-primary"
+              >
+                <ResourceIcon i={i} type={title} />
+                <span className="grid text-[13px]">
+                  <strong>{recipe.native[i]}</strong>
+                  <span className="text-xs text-muted-foreground">{c}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         {ai && (
           <>
             <label className="grid gap-2">
@@ -301,7 +351,22 @@ export function Plan({ lab, go, title }: StudioProps) {
         </form>
       </Card>
       <Card className={panel}>
-        <strong>Simulation preview</strong>
+        <h2 className="text-base font-semibold">Cost preview</h2>
+        <div className="flex items-center gap-3">
+          <Art i={cloud} size={44} />
+          <div>
+            <b>{recipe.native[cloud]}</b>
+            <p className="text-xs text-muted-foreground">
+              {project} · {locations[location]}
+            </p>
+          </div>
+        </div>
+        <div className="grid gap-2 border-y border-border py-4">
+          <span className="text-xs text-muted-foreground">
+            Estimated monthly total
+          </span>
+          <strong className="text-[30px]">{currency(cost)}</strong>
+        </div>
         <p className="text-sm leading-relaxed text-slate-600">{detail}</p>
         {source && (
           <ol className="grid gap-2 text-sm">
@@ -339,7 +404,19 @@ export function Plan({ lab, go, title }: StudioProps) {
             {blocked}
           </p>
         )}
-        <p className="text-xs text-slate-500">
+        <div className="grid gap-1.5 rounded-lg bg-muted p-3 text-xs">
+          <strong>Safety checks</strong>
+          <span>
+            {blocked
+              ? "Requires attention"
+              : existing
+                ? "Existing request"
+                : "Ready for review"}{" "}
+            · Demo only
+          </span>
+          <span>Approval required before simulation</span>
+        </div>
+        <p className="text-xs text-muted-foreground">
           Illustrative monthly estimate. Provider access and live prices are
           disabled.
         </p>

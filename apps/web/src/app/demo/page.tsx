@@ -1,7 +1,8 @@
 "use client";
+import "@fontsource-variable/inter/index.css";
 import { assetKey } from "@/features/demo/lifecycle";
 import { Grid2X2, CheckCircle2 } from "lucide-react";
-import { catalog, titles, recipes } from "@/features/demo/catalog";
+import { pageOf, catalog, titles, recipes } from "@/features/demo/catalog";
 import { Explorer } from "@/features/demo/Explorer";
 import { Plan } from "@/features/demo/Plans";
 import { Storage, fixtures, Database, Shell } from "@/features/demo/DataTools";
@@ -22,7 +23,10 @@ import { Network } from "lucide-react";
 import { Inventory } from "@/features/demo/Inventory";
 import { Jump } from "@/features/demo/Jump";
 import Link from "next/link";
-import { LabPage, Summary } from "@/features/demo/Lab";
+import { CloudHome } from "@/features/demo/CloudHome";
+import { Connections, Art } from "@/features/demo/ProviderArt";
+import { Plus, Bell } from "lucide-react";
+import { LabPage } from "@/features/demo/Lab";
 import { useLab, tasks } from "@/features/demo/useLab";
 import {
   Rocket,
@@ -46,7 +50,8 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-import { useState, useEffect } from "react";import {Dialog,DialogContent,DialogTitle} from "@/components/ui/dialog";
+import { useState, useEffect } from "react";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import {
   Layers,
   LayoutDashboard,
@@ -128,6 +133,10 @@ export default function Home() {
   const lab = useLab(!!org);
   const { projects, setProjects } = lab;
   const titleOfPage = pages[page];
+  const openService = (i: number, target: number) => {
+    filter(i);
+    navigate(target);
+  };
   const studio = { title: titleOfPage, lab, go: navigate };
   const [selected, setSelected] = useState("");
   const savings = (org ? [240, 90, 60] : [840, 960, 540]).map((v, i) =>
@@ -240,7 +249,15 @@ export default function Home() {
             ...Object.entries(lab.roles),
           ]
   ).filter((row) => row.join(" ").toLowerCase().includes(query.toLowerCase()));
-  useEffect(()=>{const desktop=window.matchMedia("(min-width: 64rem)");const change=()=>{if(desktop.matches)toggle(false)};desktop.addEventListener("change",change);return()=>desktop.removeEventListener("change",change)},[]); function navigate(i: number) {
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const change = () => {
+      if (desktop.matches) toggle(false);
+    };
+    desktop.addEventListener("change", change);
+    return () => desktop.removeEventListener("change", change);
+  }, []);
+  function navigate(i: number) {
     scopeAccount("");
     setSelected("");
     window.scrollTo(0, 0);
@@ -300,113 +317,178 @@ export default function Home() {
             "Persistent disks · Snapshot before cleanup",
           ][detail],
   };
-  const navigation=<>        <strong className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-          <Layers size={29} />
+  const headings: Record<number, [string, string]> = {
+    0: [
+      "Good afternoon, Naveen",
+      "Here is what is happening across your cloud environments.",
+    ],
+    1: [
+      "Connect your cloud accounts",
+      "One connection for each cloud account, subscription or project.",
+    ],
+    2: [
+      "All your cloud resources",
+      "Search by name, cloud, service, region, environment or tag.",
+    ],
+    16: [
+      "What do you want to build?",
+      "Compare equivalent cloud services and try their workflows with sample data.",
+    ],
+    9: [
+      "Deploy an application",
+      "Configure a private service and review costs before requesting approval.",
+    ],
+    10: [
+      "Activity & approvals",
+      "Review proposed changes and see what happened in your workspace.",
+    ],
+    15: [
+      "Monitoring & logs",
+      "Investigate performance, service health and open alerts.",
+    ],
+    3: [
+      "Cost & usage",
+      "Track spending trends and compare costs across cloud providers.",
+    ],
+  };
+  const navigation = (
+    <>
+      {" "}
+      <strong className="mb-5 flex items-center gap-2.5 px-1.5 text-[22px] tracking-tight text-white">
+        <span className="grid size-9 place-items-center rounded-[10px] bg-[#7158f0]">
+          <Layers size={24} />
+        </span>
+        <span className="grid leading-6">
           InfraMesh
-        </strong>
-        <div className="shrink-0">
-          <Choice
-            label="Organization"
-            dark
-            value={org}
-            onChange={(i) => {
-              switchOrg(+i);
-              filter(-1);
-              navigate(0);
-            }}
-            options={names.map((label, i) => ({
-              value: i,
-              label,
-              hint: i ? "Viewer · Read only" : "Owner · Full demo access",
-            }))}
-          />
-        </div>
-        {[0, catalog, 1, 2, 9, 14, 15, 10, 13, 3, 11, 4, 5, 6, 12, 7, 8].map(
-          (i) => {
-            const p = pages[i];
-            const Icon = icons[i];
-            return (
-              <div key={p}>
-                {[0, 9, 3, 7].includes(i) && (
-                  <small className="mt-5 mb-1 block px-3 text-[10px] font-semibold tracking-[0.14em] text-slate-400 uppercase">
-                    {i === 0
-                      ? "Workspace"
-                      : i === 9
-                        ? "Operations"
-                        : i === 3
-                          ? "Insights"
-                          : "Organization"}
-                  </small>
+          <span className="text-[9px] font-medium tracking-wide text-slate-300 uppercase leading-4">
+            Multi-cloud workspace
+          </span>
+        </span>
+      </strong>
+      <div className="shrink-0">
+        <Choice
+          label="Organization"
+          dark
+          value={org}
+          onChange={(i) => {
+            switchOrg(+i);
+            filter(-1);
+            navigate(0);
+          }}
+          options={names.map((label, i) => ({
+            value: i,
+            label,
+            hint: i ? "Viewer · Read only" : "Owner · Full demo access",
+          }))}
+        />
+      </div>
+      {[0, 1, catalog, 2, 9, 14, 15, 3, 11, 4, 8, 5, 13, 10, 12, 7, 6].map(
+        (i) => {
+          const p = pages[i];
+          const Icon = icons[i];
+          return (
+            <div key={p}>
+              {[0, 2, 8, 12].includes(i) && (
+                <small className="mt-3 mb-1 block px-3 text-[10px] font-semibold text-slate-400 uppercase">
+                  {i === 0
+                    ? "Start"
+                    : i === 2
+                      ? "Manage"
+                      : i === 8
+                        ? "Protect"
+                        : "Workspace"}
+                </small>
+              )}
+              <Button
+                variant="ghost"
+                className={cn(
+                  "cursor-pointer h-[34px] w-full justify-start gap-3 rounded-lg px-3 text-[13px] font-normal hover:bg-white/10 hover:text-white",
+                  page === i
+                    ? "bg-[#36315f] text-white font-semibold shadow-[inset_3px_0_#9f89ff] hover:bg-[#443e77]"
+                    : "text-slate-300",
                 )}
-                <Button
-                  variant="ghost"
-                  className={cn(
-                    "cursor-pointer h-10 w-full justify-start gap-3 px-3 font-normal hover:bg-white/10 hover:text-white",
-                    page === i
-                      ? "bg-indigo-600 text-white hover:bg-indigo-500"
-                      : "text-slate-300",
-                  )}
-                  onClick={() => navigate(i)}
-                  aria-current={page === i ? "page" : undefined}
-                >
-                  <Icon size={18} />
-                  {p}
-                  {i === 10 && lab.pending.length > 0 && (
-                    <Badge className="ml-auto bg-white text-indigo-700">
-                      {lab.pending.length}
-                    </Badge>
-                  )}
-                </Button>
-              </div>
-            );
-          },
-        )}
-        <footer className="mt-auto flex items-center gap-3 px-3 pt-7 pb-3 text-sm text-slate-100 [&_span]:text-slate-400">
-          <b className="grid size-9 place-items-center rounded-full bg-indigo-100 text-indigo-700">
-            NV
-          </b>
-          <div>
-            Naveen
-            <br />
-            <span className="text-xs text-muted-foreground">
-              {org ? "Viewer" : "Owner"}
-            </span>
-          </div>
-        </footer>
-  </>
-  const rail="w-60 flex-col gap-1 overflow-y-auto bg-[#171a30] px-4 py-6 text-slate-300 [&>strong]:mb-6 [&>strong]:px-2 [&>strong]:text-white [&>strong>svg]:text-indigo-300"
-  return (<div>
-    <a href="#demo-heading-main" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-background focus:p-3">Skip to workspace</a>
-    <nav aria-label="Workspace pages" className={cn(rail,"fixed inset-y-0 left-0 z-40 hidden lg:flex")}>{navigation}</nav>
-    <Dialog open={menu} onOpenChange={toggle}>
-      <DialogContent className={cn(rail,"top-0 left-0 flex h-dvh translate-x-0 translate-y-0 rounded-none sm:max-w-60")}>
-        <DialogTitle className="sr-only">Workspace navigation</DialogTitle>
+                onClick={() => navigate(i)}
+                aria-current={page === i ? "page" : undefined}
+              >
+                <Icon size={18} />
+                {p}
+                {i === 10 && lab.pending.length > 0 && (
+                  <Badge className="ml-auto bg-white text-indigo-700">
+                    {lab.pending.length}
+                  </Badge>
+                )}
+              </Button>
+            </div>
+          );
+        },
+      )}
+      <footer className="mt-auto flex items-center gap-3 border-t border-white/10 px-3 pt-4 pb-1 text-sm text-slate-100 [&_span]:text-slate-400">
+        <b className="grid size-9 place-items-center rounded-full bg-indigo-100 text-indigo-700">
+          NV
+        </b>
+        <div>
+          Naveen
+          <br />
+          <span className="text-xs text-muted-foreground">
+            {org ? "Viewer" : "Owner"}
+          </span>
+        </div>
+      </footer>
+    </>
+  );
+  const rail =
+    "w-[250px] flex-col gap-0.5 overflow-y-auto bg-[#142038] px-3.5 py-5 text-slate-300 [&>div]:shrink-0";
+  return (
+    <div className="font-[family-name:Inter_Variable,sans-serif]">
+      <a
+        href="#demo-heading-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-background focus:p-3"
+      >
+        Skip to workspace
+      </a>
+      <nav
+        aria-label="Workspace pages"
+        className={cn(rail, "fixed inset-y-0 left-0 z-40 hidden lg:flex")}
+      >
         {navigation}
-      </DialogContent>
-    </Dialog>      <main
+      </nav>
+      <Dialog open={menu} onOpenChange={toggle}>
+        <DialogContent
+          className={cn(
+            rail,
+            "top-0 left-0 flex h-dvh translate-x-0 translate-y-0 rounded-none sm:max-w-60",
+          )}
+        >
+          <DialogTitle className="sr-only">Workspace navigation</DialogTitle>
+          {navigation}
+        </DialogContent>
+      </Dialog>{" "}
+      <main
         ref={(node) => {
           if (node) node.dataset.interactive = "true";
         }}
         className={
-          "min-h-screen lg:ml-60 " +
+          "min-h-screen [&_.border]:border-border [&_.border-b]:border-border [&_.border-t]:border-border [&_.divide-y>*]:border-border [&_[data-slot=card]]:shadow-none [&_[data-slot=card]]:ring-0 lg:ml-[250px] bg-[#f5f7fb] text-[#17243e] [--color-primary:#5945dc] [--color-border:#e0e7f2] [--color-muted-foreground:#506481] [--color-secondary:#edeaff] " +
           (lab.settings.dark === "on"
-            ? "dark bg-background text-foreground [&_.bg-white]:bg-card [&_.bg-slate-50]:bg-muted [&_.bg-indigo-50]:bg-muted [&_.text-slate-600]:text-muted-foreground [&_.text-slate-500]:text-muted-foreground [&_.text-slate-900]:text-foreground [&_.text-indigo-700]:text-indigo-300 [&_.text-teal-700]:text-teal-300"
+            ? "dark !bg-[#0d1629] !text-[#edf2ff] [--color-primary:#ab9eff]! [--color-primary-foreground:#121730] [--color-muted-foreground:#b5c3dc]! [--color-secondary:#312d55]! [--color-secondary-foreground:#dbd5ff] [--color-card:#18253c] [--color-card-foreground:#edf2ff] [--color-foreground:#edf2ff] [--color-muted:#23334d] [--color-border:#39485f]! [--color-input:#586985] [&_.text-inherit]:text-foreground [&_.bg-white]:bg-card [&_.bg-slate-50]:bg-muted [&_.bg-indigo-50]:bg-muted [&_.text-slate-600]:text-muted-foreground [&_.text-slate-500]:text-muted-foreground [&_.text-slate-900]:text-foreground [&_.text-indigo-700]:text-indigo-300 [&_.text-teal-700]:text-teal-300"
             : "")
         }
       >
-        <header className="flex min-h-16 flex-wrap items-center gap-3 border-b border-border bg-white px-[3.5%] py-3 text-sm text-slate-600">
+        <header className="flex min-h-16 flex-wrap items-center gap-2 border-b border-border bg-white px-4 py-2 text-xs text-muted-foreground sm:px-7">
           <Button
             variant="ghost"
             className="cursor-pointer size-9 lg:hidden"
             onClick={() => toggle(true)}
-            aria-label="Menu" aria-haspopup="dialog" aria-expanded={menu}
+            aria-label="Menu"
+            aria-haspopup="dialog"
+            aria-expanded={menu}
           >
             <Menu />
           </Button>
-          <span className="hidden items-center gap-3 sm:flex">
-            {names[org]} <ChevronRight size={15} /> {pages[page]}
+          <span className="mr-auto hidden sm:block">
+            Workspace / {page === 0 ? "Home" : pages[page]}
           </span>
-          <strong className="sm:hidden">InfraMesh</strong>
+          <strong className="mr-auto sm:hidden">InfraMesh</strong>
           <Jump
             key={org}
             pages={pages}
@@ -417,6 +499,19 @@ export default function Home() {
               setSelected(resource ?? "");
             }}
           />
+          <span className="whitespace-nowrap rounded-md bg-orange-50 px-2.5 py-1 font-semibold text-amber-800">
+            ● Demo data
+          </span>
+          <ApplicationCenter key={"center-" + org} {...studio} />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Review notifications"
+            title="Review notifications"
+            onClick={() => navigate(lab.pending.length ? 10 : 15)}
+          >
+            <Bell />
+          </Button>
           <Guide
             viewer={lab.viewer}
             go={(target) => {
@@ -446,17 +541,72 @@ export default function Home() {
           </Button>
           <Link
             href="/"
-            className="rounded-lg bg-indigo-600 px-3 py-2 font-medium text-white hover:bg-indigo-700"
+            className="hidden items-center gap-2 border-l pl-3 font-semibold text-foreground xl:flex"
+            title="Sign in to InfraMesh"
           >
-            Sign in
+            <span className="grid size-8 place-items-center rounded-full bg-secondary text-secondary-foreground">
+              NT
+            </span>
+            Naveen
+            <ChevronRight size={14} />
           </Link>
         </header>
-        <article className="mx-auto flex max-w-[1500px] flex-col gap-5 px-4 py-6 sm:px-[3.5%] sm:py-8">
-          <section className="flex flex-wrap items-center gap-3">
-            <h1 id="demo-heading-main" tabIndex={-1} aria-live="polite" className="mr-auto text-2xl font-semibold tracking-tight sm:text-[28px]">
-              {page === 0 ? "Cloud overview" : pages[page]}
-            </h1>
-            <ApplicationCenter key={"center-" + org} {...studio} />
+        <article className="mx-auto flex max-w-[1550px] flex-col gap-4 px-4 pt-3 pb-10 sm:px-7">
+          <section className="flex flex-wrap items-center gap-3 lg:min-h-[69px]">
+            <div className="mr-auto">
+              <h1
+                id="demo-heading-main"
+                tabIndex={-1}
+                aria-live="polite"
+                aria-label={page === 0 ? "Cloud overview" : pages[page]}
+                className="text-[26px] font-bold leading-tight tracking-tight sm:text-[31px]"
+              >
+                {headings[page]?.[0] ?? pages[page]}
+              </h1>
+              {headings[page] && (
+                <p className="mt-2 text-[13px] text-muted-foreground">
+                  {page === 0 && (
+                    <span className="sm:hidden">Cloud overview · </span>
+                  )}
+                  {headings[page][1]}
+                </p>
+              )}
+            </div>
+            {[0, 1, 2, 16].includes(page) && (
+              <Button
+                disabled={lab.viewer}
+                className="h-9 min-w-40 rounded-lg text-xs font-semibold"
+                onClick={() =>
+                  navigate(
+                    page === 1
+                      ? pageOf("Account onboarding")
+                      : page === catalog
+                        ? pageOf("Virtual machines")
+                        : catalog,
+                  )
+                }
+              >
+                <Plus />
+                {page === 1
+                  ? "Add connection"
+                  : page === catalog
+                    ? "Create VM"
+                    : "Create resource"}
+              </Button>
+            )}
+          </section>
+          {page === 0 && (
+            <CloudHome
+              lab={lab}
+              rows={rows}
+              go={navigate}
+              scope={filter}
+              days={days}
+              total={total}
+              cost={cost}
+            />
+          )}
+          <section className="flex flex-wrap items-center gap-2 empty:hidden">
             {page < 7 && (
               <>
                 <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium">
@@ -507,24 +657,12 @@ export default function Home() {
               </>
             )}
           </section>
-          <WorkspaceBar key={"bar-" + org} pages={pages} {...studio} />
-          {page === 0 && <Summary {...props} />}
+          {page === 1 && <Connections provider={provider} open={openService} />}
           {lab.storageError && (
             <p role="alert">
               Browser storage is unavailable. Changes may only last for this
               visit.
             </p>
-          )}
-          {page === 0 && (
-            <Button
-              variant="outline"
-              className="h-auto justify-between gap-3 border-indigo-200 bg-indigo-50/60 p-3 text-left whitespace-normal text-indigo-800"
-              onClick={() => navigate(catalog)}
-            >
-              <Grid2X2 />
-              Explore all {pages.length - 1} demo experiences
-              <ChevronRight />
-            </Button>
           )}
           {lab.settings.alerts === "on" &&
             lab.settings.incident &&
@@ -537,7 +675,12 @@ export default function Home() {
               </Button>
             )}
           {page === catalog && (
-            <Explorer pages={pages} lab={lab} go={navigate} />
+            <Explorer
+              launch={openService}
+              pages={pages}
+              lab={lab}
+              go={navigate}
+            />
           )}
           {page > catalog && (
             <div key={page + "-" + org} className="grid min-w-0 gap-4">
@@ -555,6 +698,7 @@ export default function Home() {
                 </>
               ) : titleOfPage === "Storage explorer" ? (
                 <Storage
+                  initialCloud={Math.max(0, provider)}
                   lab={lab}
                   files={org ? fixtures() : files}
                   setFiles={setFiles}
@@ -571,7 +715,7 @@ export default function Home() {
                   "Source deployments",
                   "AI planner",
                 ].includes(titleOfPage) ? (
-                <Plan {...studio} />
+                <Plan initialCloud={Math.max(0, provider)} {...studio} />
               ) : (
                 <Scenarios {...studio} />
               )}
@@ -644,7 +788,7 @@ export default function Home() {
               ))}
             </Card>
           )}
-          {[0, 3].includes(page) && (
+          {page === 3 && (
             <>
               <div className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-[repeat(auto-fit,minmax(190px,1fr))]">
                 {lab.widgets.map((i, position) => {
@@ -808,7 +952,7 @@ export default function Home() {
               </div>
             </>
           )}
-          {[0, 4, 5].includes(page) && (
+          {[4, 5].includes(page) && (
             <Card className="panel min-w-0 gap-4 overflow-x-auto rounded-2xl border border-border bg-white p-4 shadow-xs ring-0 sm:p-6">
               <section className="flex flex-wrap items-center gap-3">
                 <h2 className="mr-auto text-base font-semibold tracking-tight sm:text-lg">
@@ -893,13 +1037,16 @@ export default function Home() {
                 onChange={(e) => search(e.target.value)}
               />
               <Table>
-                <TableHeader>
+                <TableHeader className="bg-muted">
                   <TableRow>
                     {(page === 1
                       ? ["Provider", "Account", "Resources", "Status"]
                       : ["Name", "Role"]
                     ).map((h) => (
-                      <TableHead className="px-3 text-slate-600" key={h}>
+                      <TableHead
+                        className="px-3 text-xs font-semibold text-muted-foreground"
+                        key={h}
+                      >
                         {h}
                       </TableHead>
                     ))}
@@ -913,7 +1060,16 @@ export default function Home() {
                           className="px-3 py-3 whitespace-normal break-words"
                           key={k}
                         >
-                          {page === 1 && k === 1 ? (
+                          {page === 1 && k === 0 ? (
+                            <div className="flex items-center gap-3 font-semibold">
+                              <Art i={providers.indexOf(v)} size={32} />
+                              {v}
+                            </div>
+                          ) : page === 1 && k === 3 ? (
+                            <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800">
+                              ● {v}
+                            </span>
+                          ) : page === 1 && k === 1 ? (
                             <Button
                               variant="link"
                               className="h-auto px-0 whitespace-normal text-left"
@@ -1040,6 +1196,7 @@ export default function Home() {
           {titleOfPage === "Infrastructure workspaces" && <IaC {...studio} />}
           <Workflow key={"workflow-" + org + "-" + page} {...studio} />
           <ServiceLabs key={"services-" + org + "-" + page} {...studio} />
+          <WorkspaceBar key={"bar-" + org} pages={pages} {...studio} />
         </article>
       </main>
     </div>
