@@ -70,6 +70,7 @@ export default function Page() {
     [verify, code] = useState("");
   useEffect(() => {
     const params = new URLSearchParams(location.hash.slice(1));
+    const cloudReturn = location.hash === "#cloud-accounts";
     if (params.has("invite"))
       localStorage.setItem("invitation", params.get("invite")!);
     const v = params.get("verify");
@@ -80,6 +81,7 @@ export default function Page() {
     let active = true;
     Promise.resolve().then(async () => {
       if (!active) return;
+      if (cloudReturn) go(4);
       if (location.hash || callback)
         history.replaceState(history.state, "", location.pathname);
       join(localStorage.getItem("invitation") || "");

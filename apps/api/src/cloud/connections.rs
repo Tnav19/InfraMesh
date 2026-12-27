@@ -178,28 +178,14 @@ pub async fn create(
     {
         return Err(Error(400, "Invalid AWS account or role"));
     }
-    let mut regions = c.regions;
-    regions.sort();
-    regions.dedup();
-    if regions.is_empty()
-        || regions.len() > 40
-        || regions.iter().any(|r| {
-            r.len() > 32
-                || r.split('-').count() < 3
-                || !r
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-        })
-    {
-        return Err(Error(400, "Specify valid AWS regions"));
-    }
+    let regions = regions(c.regions)?;
     let result=sqlx::query_scalar("INSERT INTO cloud_connections(org_id,name,account,role_arn,regions,link_id) VALUES($1,$2,$3,$4,$5,$6) RETURNING jsonb_build_object('id',id,'external_id',external_id)").bind(org).bind(check(&c.name,100)?).bind(account).bind(&arn).bind(regions).bind(c.link_id).fetch_one(&mut *tx).await?;
     tx.commit().await?;
     Ok(Json(result))
 }
 pub async fn accounts(State(a): State<App>, h: HeaderMap, Path(org): Path<Uuid>) -> Api {
     let (mut tx, role) = access(&a, &h, org, MEMBER).await?;
-    let items:Vec<Value>=sqlx::query_scalar("SELECT jsonb_build_object('id',id,'name',name,'provider',provider,'account',account,'link_id',link_id,'link_name',(SELECT l.name FROM provider_links l WHERE l.id=link_id),'mock',mock,'authorized_at',authorized_at,'regions',regions,'status',status,'attempted',attempted,'authenticated',authenticated,'inventory_at',inventory_at,'costs_at',costs_at,'errors',errors,'count',jsonb_array_length(inventory)) || CASE WHEN $2 THEN jsonb_build_object('external_id',external_id,'project_number',project_number,'service_account',service_account,'workload_provider',workload_provider,'tenant_id',tenant_id,'client_id',client_id,'role_arn',role_arn) ELSE '{}'::jsonb END FROM cloud_connections WHERE org_id=$1 ORDER BY name,id").bind(org).bind(MANAGE.contains(&role.as_str())).fetch_all(&mut *tx).await?;
+    let items:Vec<Value>=sqlx::query_scalar("SELECT jsonb_build_object('id',id,'name',name,'provider',provider,'account',account,'link_id',link_id,'link_name',(SELECT l.name FROM provider_links l WHERE l.id=link_id),'mock',mock,'authorized_at',authorized_at,'regions',regions,'status',status,'attempted',attempted,'sync_history',sync_history,'next_sync',CASE WHEN status IN ('ready','partial','failed') THEN due END,'retrying',sync_failures>0,'authenticated',authenticated,'inventory_at',inventory_at,'costs_at',costs_at,'errors',errors,'count',jsonb_array_length(inventory)) || CASE WHEN $2 THEN jsonb_build_object('external_id',external_id,'project_number',project_number,'service_account',service_account,'workload_provider',workload_provider,'tenant_id',tenant_id,'client_id',client_id,'role_arn',role_arn) ELSE '{}'::jsonb END FROM cloud_connections WHERE org_id=$1 ORDER BY name,id").bind(org).bind(MANAGE.contains(&role.as_str())).fetch_all(&mut *tx).await?;
     tx.commit().await?;
     Ok(Json(json!(items)))
 }
@@ -253,4 +239,22 @@ pub async fn disconnect(
         .await?
         .rows_affected();
     done(tx, n).await
+}
+
+pub(super) fn regions(mut regions: Vec<String>) -> Api<Vec<String>> {
+    regions.sort();
+    regions.dedup();
+    if regions.is_empty()
+        || regions.len() > 40
+        || regions.iter().any(|r| {
+            r.len() > 32
+                || r.split('-').count() < 3
+                || !r
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+    {
+        return Err(Error(400, "Specify valid AWS regions"));
+    }
+    Ok(regions)
 }

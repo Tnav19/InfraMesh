@@ -4,6 +4,7 @@ mod connections;
 pub mod control;
 pub mod enterprise;
 mod inventory;
+pub mod onboarding;
 pub mod releases;
 pub mod reseller;
 pub mod services;

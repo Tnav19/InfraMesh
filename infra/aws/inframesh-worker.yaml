@@ -1,0 +1,35 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: InfraMesh pilot worker. Only the named operator identity can assume this role.
+Parameters:
+  OperatorArn:
+    Type: String
+    Description: Exact IAM user or role ARN for the pilot operator. Do not use root or an STS session ARN.
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:(role|user)/[a-zA-Z0-9_+=,.@/-]+'
+  TargetAccountId:
+    Type: String
+    AllowedPattern: '[0-9]{12}'
+    Description: AWS account where the InfraMesh discovery stack will be installed.
+Resources:
+  Worker:
+    Type: AWS::IAM::Role
+    Properties:
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref OperatorArn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: AssumePilotDiscoveryRole
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: sts:AssumeRole
+                Resource: !Sub 'arn:aws:iam::${TargetAccountId}:role/InfraMesh-????????-????-????-????-????????????'
+Outputs:
+  WorkerArn:
+    Description: Use this ARN for AWS_ONBOARDING_PRINCIPAL and the worker credential profile.
+    Value: !GetAtt Worker.Arn

@@ -11,6 +11,32 @@ from psycopg.rows import dict_row
 
 
 class ProviderTests(unittest.TestCase):
+    def test_onboarding_is_bound_to_org_and_actor(self):
+        self.assertEqual(os.environ["APP_ENV"], "testing")
+        with psycopg.connect(os.environ["DATABASE_URL"]) as db, db.transaction(force_rollback=True):
+            org = db.execute("INSERT INTO organizations(name) VALUES('Pilot') RETURNING id").fetchone()[0]
+            actors = []
+            for name in ("first", "second"):
+                actor = db.execute("INSERT INTO users(name,email,password_hash) VALUES('Admin',%s,'fixture') RETURNING id", (name+"@example.test",)).fetchone()[0]
+                db.execute("INSERT INTO memberships(org_id,user_id,role) VALUES(%s,%s,'Admin')", (org,actor))
+                actors.append(actor)
+            db.execute("SET LOCAL ROLE inframesh_api")
+            db.execute("SELECT set_config('inframesh.org',%s,true)", (str(org),))
+            def switch(actor):
+                db.execute("SELECT set_config('inframesh.actor',%s,true)", (str(actor),))
+            switch(actors[0])
+            db.execute("""INSERT INTO cloud_onboarding(hash,org_id,actor,provider,external_id)
+                VALUES('test',%s,%s,'AWS',gen_random_uuid())""",(org,actors[0]))
+            consume = "DELETE FROM cloud_onboarding WHERE hash='test' AND expires>now() RETURNING provider"
+            switch(actors[1])
+            self.assertIsNone(db.execute(consume).fetchone())
+            switch(actors[0])
+            self.assertEqual(db.execute(consume).fetchone()[0], "AWS")
+            self.assertIsNone(db.execute(consume).fetchone())
+            db.execute("RESET ROLE")
+            db.execute("SET LOCAL ROLE inframesh_sync")
+            db.execute("DELETE FROM cloud_onboarding WHERE expires<=now()")
+
     def test_claim_fairness(self):
         self.assertEqual(os.environ["APP_ENV"], "testing")
         with psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row) as db, db.transaction(force_rollback=True):
@@ -99,6 +125,40 @@ class ProviderTests(unittest.TestCase):
             self.assertEqual(len(row["costs"]),240)
             self.assertEqual(len(row["inventory"]),13)
             self.assertEqual(row["costs"],list(Sandbox(job).costs()))
+            self.assertEqual(row["sync_history"][0]["resources"], 13)
+            # A late completion must never append duplicate history or alter scheduling.
+            process(db, job, None)
+            db.execute("SET LOCAL ROLE inframesh_sync")
+
+            def read():
+                return db.execute("""SELECT *, extract(epoch from due-now()) AS delay
+                    FROM cloud_connections WHERE id=%s""", (job["id"],)).fetchone()
+
+            def retry():
+                db.execute("UPDATE cloud_connections SET due=now() WHERE id=%s", (job["id"],))
+                process(db, claim(db), None)
+                return read()
+
+            self.assertEqual(len(read()["sync_history"]), 1)
+            with patch.object(Sandbox, "costs", side_effect=TimeoutError("private")):
+                partial = retry()
+                self.assertEqual(partial["status"], "partial")
+                self.assertEqual(partial["costs"], row["costs"])
+                self.assertEqual(partial["delay"], 300)
+                self.assertEqual(partial["sync_history"][0]["issues"], ["cost"])
+                self.assertFalse(partial["sync_history"][0]["billing_updated"])
+            with patch("sync.Sandbox", side_effect=TimeoutError("private")):
+                for delay in [900, 3600] + [21600] * 9:
+                    failed = retry()
+                    self.assertEqual(failed["status"], "failed")
+                    self.assertEqual(failed["inventory"], row["inventory"])
+                    self.assertEqual(failed["delay"], delay)
+                    self.assertNotIn("private", str(failed["sync_history"]))
+            recovered = retry()
+            self.assertEqual(recovered["sync_failures"], 0)
+            self.assertEqual(recovered["delay"], 21600)
+            self.assertEqual(len(recovered["sync_history"]), 12)
+            self.assertEqual(recovered["sync_history"][0]["status"], "ready")
 
 
 if __name__=="__main__":

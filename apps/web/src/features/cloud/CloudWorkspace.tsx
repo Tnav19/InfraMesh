@@ -1,4 +1,5 @@
 import { ConnectionForm } from "./ConnectionForm";
+import { SyncHistory } from "./SyncHistory";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -248,6 +249,7 @@ export default function CloudWorkspace({
               Inventory updated {date(a.inventory_at)} · Costs updated{" "}
               {date(a.costs_at)}
             </p>
+            <SyncHistory account={a} />
             {Object.entries(a.errors).map(([k, v]) => (
               <p
                 className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900"

@@ -10,6 +10,38 @@ from operations import plugins, blueprints
 
 
 class Blueprints(TestCase):
+    def test_mumbai_private_application(self):
+        image = "123456789012.dkr.ecr.ap-south-1.amazonaws.com/pilot@sha256:" + "a"*64
+        params = dict(id=uuid4().hex, region="ap-south-1", port=8080, artifact=image,
+                      replicas=1, backup_days=14, **blueprints.network(19))
+        bindings = dict(zones=["ap-south-1a", "ap-south-1b"], runtime_role="runtime",
+                        execution_role="execution", database_class="db.t4g.micro")
+        for kind in ("container", "function"):
+            for database in ("none", "postgres"):
+                with self.subTest(kind=kind, database=database):
+                    resources = blueprints.build("aws", kind, dict(params, database=database), bindings)
+                    subnets = resources["aws_subnet"].values()
+                    self.assertEqual({s["availability_zone"] for s in subnets}, set(bindings["zones"]))
+                    self.assertFalse(any(s["map_public_ip_on_launch"] for s in subnets))
+                    for endpoint in resources["aws_vpc_endpoint"].values():
+                        self.assertTrue(endpoint["service_name"].startswith("com.amazonaws.ap-south-1."))
+                    if kind == "container":
+                        service = resources["aws_ecs_service"]["main"]
+                        self.assertEqual(service["launch_type"], "FARGATE")
+                        self.assertFalse(service["network_configuration"][0]["assign_public_ip"])
+                        task = resources["aws_ecs_task_definition"]["main"]
+                        container = json.loads(task["container_definitions"])[0]
+                        self.assertEqual(container["image"], image)
+                        self.assertEqual(container["portMappings"][0]["containerPort"], 8080)
+                    else:
+                        self.assertEqual(resources["aws_lambda_function"]["main"]["image_uri"], image)
+                    self.assertEqual("aws_db_instance" in resources, database == "postgres")
+                    if database == "postgres":
+                        db = resources["aws_db_instance"]["main"]
+                        self.assertTrue(db["storage_encrypted"])
+                        self.assertFalse(db["publicly_accessible"])
+                        self.assertEqual(db["backup_retention_period"], 14)
+
     def test_matrix(self):
         for provider in plugins.NAMES:
             for kind in ("function","container"):

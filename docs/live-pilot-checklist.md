@@ -10,6 +10,7 @@ Everything in code is verified against mocks, PostgreSQL 17, and OpenTofu `1.9.1
 - [ ] Rehearse an RDS automated backup restore into a separate instance and verify application rollback.
 
 ## 2. Read-Only Live Cloud Acceptance (Phase 19)
+For Azure and AWS dashboard authorization, follow [browser onboarding](cloud-browser-onboarding.md). Use the `--aws-azure` option on the inventory check for a two-provider pilot.
 1. Provision **one isolated test account** each in AWS (cross-account role + external ID), Azure (Entra federated credential + Reader/Cost Management Reader), and GCP (Workload Identity Federation + Asset/BigQuery Viewer).
 2. Mount operator identity directories outside the repo at `/run/inframesh/{link_id}` (readable by UID `65532`).
 3. Enable `ALLOW_LIVE_CLOUDS=true` only on the isolated pilot API and worker.

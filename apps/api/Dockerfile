@@ -5,6 +5,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY apps/api ./apps/api
 COPY crates ./crates
 COPY migrations ./migrations
+COPY scripts/provision-db-roles.sql ./scripts/
 RUN cargo build --locked --release -p api
 
 FROM debian:bookworm-slim AS runtime

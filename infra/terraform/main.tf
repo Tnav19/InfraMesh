@@ -13,6 +13,10 @@ locals {
     "jobs_database_url",
     "worker_database_url",
     "smtp_password",
+    "admin_url",
+    "api_password",
+    "jobs_password",
+    "sync_password",
   ]
 }
 
@@ -91,24 +95,24 @@ resource "random_password" "db_admin" {
 }
 
 resource "aws_db_instance" "postgres" {
-  identifier              = "${local.name}-postgres"
-  engine                  = "postgres"
-  engine_version          = "17"
-  instance_class          = var.db_instance_class
-  allocated_storage       = var.db_allocated_storage
-  storage_type            = "gp3"
-  storage_encrypted       = true
-  db_name                 = "inframesh"
-  username                = "inframesh_admin"
-  password                = random_password.db_admin.result
-  db_subnet_group_name    = aws_db_subnet_group.main.name
-  vpc_security_group_ids  = [aws_security_group.db.id]
-  multi_az                = var.db_multi_az
-  publicly_accessible     = false
-  backup_retention_period = var.db_backup_retention_days
-  deletion_protection     = var.environment == "production"
-  skip_final_snapshot     = var.environment != "production"
-  final_snapshot_identifier = var.environment == "production" ? "${local.name}-final" : null
+  identifier                 = "${local.name}-postgres"
+  engine                     = "postgres"
+  engine_version             = "17"
+  instance_class             = var.db_instance_class
+  allocated_storage          = var.db_allocated_storage
+  storage_type               = "gp3"
+  storage_encrypted          = true
+  db_name                    = "inframesh"
+  username                   = "inframesh_admin"
+  password                   = random_password.db_admin.result
+  db_subnet_group_name       = aws_db_subnet_group.main.name
+  vpc_security_group_ids     = [aws_security_group.db.id]
+  multi_az                   = var.db_multi_az
+  publicly_accessible        = false
+  backup_retention_period    = var.db_backup_retention_days
+  deletion_protection        = var.environment == "production"
+  skip_final_snapshot        = var.environment != "production"
+  final_snapshot_identifier  = var.environment == "production" ? "${local.name}-final" : null
   auto_minor_version_upgrade = true
 }
 

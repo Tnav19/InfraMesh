@@ -110,6 +110,23 @@ async fn guard(req: Request, next: Next) -> Response {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
+    if std::env::args().nth(1).as_deref() == Some("migrate") {
+        let db = inframesh_database::migrate().await?;
+        let mut script = include_str!("../../../scripts/provision-db-roles.sql").to_owned();
+        for login in ["api", "jobs", "sync"] {
+            let password = var(format!("{}_DB_PASSWORD", login.to_uppercase()))?;
+            anyhow::ensure!(
+                password.len() == 48 && password.bytes().all(|c| c.is_ascii_alphanumeric()),
+                "Invalid runtime password format"
+            );
+            script = script.replace(&format!(":'{login}_password'"), &format!("'{password}'"));
+        }
+        let mut tx = db.begin().await?;
+        sqlx::raw_sql(&script).execute(&mut *tx).await?;
+        tx.commit().await?;
+        db.close().await;
+        return Ok(());
+    }
     let key = var("JWT_SECRET")?;
     anyhow::ensure!(key.len() >= 32, "JWT_SECRET needs at least 32 bytes");
     let web = var("FRONTEND_URL")?;

@@ -1,0 +1,79 @@
+name: InfraMesh Mumbai delivery
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Run migrations and roll services after building
+        type: boolean
+        default: false
+  workflow_run:
+    workflows: ["InfraMesh checks"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: inframesh-mumbai
+  cancel-in-progress: false
+jobs:
+  release:
+    if: >-
+      github.repository == 'Tnav19/InfraMesh' &&
+      github.ref == 'refs/heads/main' &&
+      vars.MUMBAI_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    environment: mumbai
+    timeout-minutes: 55
+    env:
+      AWS_REGION: ap-south-1
+      REV: ${{ github.event.workflow_run.head_sha || github.sha }}
+      PREFIX: inframesh-staging
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REV }}
+          persist-credentials: false
+      - name: Reject superseded releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$REV"
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.MUMBAI_DEPLOY_ROLE }}
+          aws-region: ap-south-1
+          allowed-account-ids: ${{ vars.MUMBAI_ACCOUNT }}
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: login
+      - name: Build and publish immutable images
+        env:
+          REGISTRY: ${{ steps.login.outputs.registry }}
+        run: |
+          set -euo pipefail
+          tag="$REV-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          echo '{}' > images.json
+          for service in api worker web; do
+            repo="$PREFIX/$service"
+            image="$REGISTRY/$repo:$tag"
+            case "$service" in
+              api) docker build -f apps/api/Dockerfile -t "$image" . ;;
+              web) docker build --build-arg API_ORIGIN=http://127.0.0.1:8080 -t "$image" apps/web ;;
+              worker) docker build -t "$image" apps/worker ;;
+            esac
+            docker push "$image"
+            digest=$(aws ecr describe-images --repository-name "$repo" --image-ids imageTag="$tag" --query 'imageDetails[0].imageDigest' --output text)
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            jq --arg s "$service" --arg d "$digest" '.[$s]=$d' images.json > next.json
+            mv next.json images.json
+          done
+          cat images.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Roll out verified images
+        if: inputs.deploy || (github.event_name == 'workflow_run' && vars.MUMBAI_AUTO_DEPLOY == 'true')
+        env:
+          ORIGIN: ${{ vars.MUMBAI_ORIGIN }}
+          REGISTRY: ${{ steps.login.outputs.registry }}
+        run: bash scripts/rollout-aws.sh

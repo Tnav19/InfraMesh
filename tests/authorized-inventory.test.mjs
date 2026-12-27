@@ -26,7 +26,14 @@ test("read-only acceptance requires fresh explicitly authorized scoped inventory
     Azure: 1,
     GCP: 1,
   });
+  const pair = { AWS: "one", Azure: "two" };
+  expect(await verifyInventory(read, pair, Date.now(), true)).toEqual({
+    AWS: 1,
+    Azure: 1,
+  });
+  await expect(verifyInventory(read, pair)).rejects.toThrow("GCP");
   accounts[0].mock = true;
+  await expect(verifyInventory(read, pair, Date.now(), true)).rejects.toThrow("authorization");
   await expect(verifyInventory(read, expected)).rejects.toThrow(
     "authorization",
   );

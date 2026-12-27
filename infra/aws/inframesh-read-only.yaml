@@ -1,0 +1,58 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: InfraMesh read-only inventory and billing role. Verify the principal before creating.
+Parameters:
+  Principal:
+    Type: String
+    AllowedPattern: 'arn:aws:iam::[0-9]{12}:role/[a-zA-Z0-9_+=,.@/-]+'
+  ExternalId:
+    Type: String
+    AllowedPattern: '[0-9a-f-]{36}'
+  ReturnUrl:
+    Type: String
+    AllowedPattern: '(https://[a-zA-Z0-9.-]+(:[0-9]+)?|http://localhost(:[0-9]+)?)/cloud-return'
+  State:
+    Type: String
+    AllowedPattern: '[0-9a-f-]{36}[.][0-9a-f]{64}'
+Resources:
+  ReadOnlyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'InfraMesh-${ExternalId}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref Principal
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+      Policies:
+        - PolicyName: InfraMeshReadOnly
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Resource: '*'
+                Action:
+                  - ec2:DescribeInstances
+                  - ec2:DescribeVolumes
+                  - ec2:DescribeAddresses
+                  - ec2:DescribeVpcs
+                  - s3:ListAllMyBuckets
+                  - s3:GetBucketLocation
+                  - rds:DescribeDBInstances
+                  - dynamodb:ListTables
+                  - lambda:ListFunctions
+                  - ecs:ListClusters
+                  - eks:ListClusters
+                  - elasticloadbalancing:DescribeLoadBalancers
+                  - ce:GetCostAndUsage
+                  - cloudwatch:GetMetricData
+Outputs:
+  ReturnToInfraMesh:
+    Description: Open this link in the browser signed in to InfraMesh.
+    Value: !Sub '${ReturnUrl}#state=${State}&account=${AWS::AccountId}'
+  RoleArn:
+    Value: !GetAtt ReadOnlyRole.Arn

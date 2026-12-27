@@ -7,6 +7,7 @@ services:
       - .:/workspace:ro
       - api_target:/build
       - api_registry:/usr/local/cargo/registry
+      - ${INFRAMESH_AZURE_IDENTITIES:-azure_identities}:/run/inframesh-azure:ro
     env_file: .env
     environment:
       DATABASE_URL: postgres://inframesh:inframesh_dev@postgres:5432/inframesh
@@ -19,6 +20,8 @@ services:
       ALLOW_PROVIDER_STACKS: ${ALLOW_PROVIDER_STACKS:-false}
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_BUILD_JOBS: 3
+      AWS_ONBOARDING_TEMPLATE_URL: ${AWS_ONBOARDING_TEMPLATE_URL:-}
+      AWS_ONBOARDING_PRINCIPAL: ${AWS_ONBOARDING_PRINCIPAL:-}
     ports:
       - "127.0.0.1:58080:8080"
     depends_on: [postgres, mailpit]
@@ -26,6 +29,7 @@ services:
     build: apps/worker
     volumes:
       - ${INFRAMESH_IDENTITIES:-cloud_identities}:/run/inframesh:ro
+      - ${INFRAMESH_AZURE_IDENTITIES:-azure_identities}:/run/inframesh-azure:ro
     restart: unless-stopped
     depends_on: [api]
     environment:
@@ -45,6 +49,7 @@ services:
       AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
       AWS_EC2_METADATA_DISABLED: "true"
 volumes:
+  azure_identities:
   cloud_identities:
   api_target:
   api_registry:

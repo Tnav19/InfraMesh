@@ -2,10 +2,10 @@
 import assert from "node:assert/strict";
 const providers = ["AWS", "Azure", "GCP"];
 
-export async function verifyInventory(read, expected, now = Date.now()) {
+export async function verifyInventory(read, expected, now = Date.now(), awsAzureOnly = false) {
   const connections = await read("cloud-accounts");
   const counts = {};
-  for (const provider of providers) {
+  for (const provider of awsAzureOnly ? ["AWS", "Azure"] : providers) {
     const account = connections.find(
       (row) => row.id === expected[provider] && row.provider === provider,
     );
@@ -72,7 +72,8 @@ if (import.meta.main) {
   const org = env.INFRAMESH_TEST_ORG;
   assert.match(org, /^[a-f0-9-]{36}$/);
   const expected = JSON.parse(env.INFRAMESH_TEST_CONNECTIONS);
-  for (const provider of providers)
+  const awsAzureOnly = process.argv.includes("--aws-azure");
+  for (const provider of awsAzureOnly ? ["AWS", "Azure"] : providers)
     assert.match(expected[provider], /^[a-f0-9-]{36}$/);
   const token = env.INFRAMESH_TEST_ACCESS;
   assert.ok(
@@ -88,5 +89,5 @@ if (import.meta.main) {
     assert.ok(r.ok, "Read returned " + r.status);
     return r.json();
   };
-  console.log(await verifyInventory(read, expected));
+  console.log(await verifyInventory(read, expected, Date.now(), awsAzureOnly));
 }

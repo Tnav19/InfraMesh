@@ -12,7 +12,7 @@ pub struct Pools {
 // SQLx embeds migration contents at compile time. Keep the path relative to this crate.
 static MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 
-pub async fn connect() -> anyhow::Result<Pools> {
+pub async fn migrate() -> anyhow::Result<PgPool> {
     let db = sqlx::postgres::PgPoolOptions::new()
         .max_connections(1)
         .connect(&var("DATABASE_URL")?)
@@ -30,7 +30,13 @@ pub async fn connect() -> anyhow::Result<Pools> {
         environment == deployment,
         "This database belongs to a different environment"
     );
-    db.close().await;
+    Ok(db)
+}
+
+pub async fn connect() -> anyhow::Result<Pools> {
+    if var("MIGRATIONS_EXTERNAL").as_deref() != Ok("true") {
+        migrate().await?.close().await;
+    }
     let jobs = pool("JOBS_DATABASE_URL", "SET ROLE inframesh_jobs", 3).await?;
 
     let api = pool(
@@ -39,6 +45,13 @@ pub async fn connect() -> anyhow::Result<Pools> {
         var("DATABASE_MAX_CONNECTIONS")?.parse()?,
     )
     .await?;
+    let deployment: String = sqlx::query_scalar("SELECT name FROM runtime_environment")
+        .fetch_one(&api)
+        .await?;
+    anyhow::ensure!(
+        deployment == var("APP_ENV")?,
+        "Runtime database environment mismatch"
+    );
     Ok(Pools { api, jobs })
 }
 async fn pool(key: &str, role: &'static str, size: u32) -> anyhow::Result<PgPool> {

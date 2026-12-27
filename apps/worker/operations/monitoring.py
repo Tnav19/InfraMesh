@@ -51,7 +51,7 @@ def collect():
         return
     with psycopg.connect(os.environ["DATABASE_URL"],autocommit=True,row_factory=dict_row) as db:
         db.execute("SET ROLE inframesh_sync")
-        jobs=db.execute("""SELECT c.id,c.link_id,c.provider,c.account,c.role_arn,c.external_id,c.tenant_id,c.client_id,
+        jobs=db.execute("""SELECT c.id,c.azure_onboarded,c.link_id,c.provider,c.account,c.role_arn,c.external_id,c.tenant_id,c.client_id,
             c.project_number,c.service_account,c.workload_provider,c.org_id,r.id rid,r.native_id,r.region
             FROM cloud_connections c JOIN managed_resources r ON r.connection_id=c.id
             WHERE NOT c.mock AND c.authorized_at IS NOT NULL AND c.authorized_by IS NOT NULL

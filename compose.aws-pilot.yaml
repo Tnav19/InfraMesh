@@ -1,0 +1,13 @@
+# Add after compose.yaml and compose.api.yaml. Mount only the pilot profile.
+services:
+  aws-worker:
+    volumes:
+      - ${INFRAMESH_AWS_PILOT_DIR:?Set an external pilot directory}:/run/aws-pilot:ro
+    environment:
+      AWS_CONFIG_FILE: /run/aws-pilot/config
+      AWS_SHARED_CREDENTIALS_FILE: /run/aws-pilot/credentials
+      AWS_PROFILE: inframesh-worker
+      AWS_ACCESS_KEY_ID: ""
+      AWS_SECRET_ACCESS_KEY: ""
+      AWS_SESSION_TOKEN: ""
+      AWS_EC2_METADATA_DISABLED: "true"

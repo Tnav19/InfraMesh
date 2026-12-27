@@ -67,6 +67,18 @@ pub(super) fn router(state: App) -> Router {
             axum::routing::delete(cloud::disconnect),
         )
         .route("/orgs/{id}/sync", post(cloud::sync))
+        .route(
+            "/orgs/{id}/onboarding/start",
+            post(cloud::onboarding::start),
+        )
+        .route(
+            "/orgs/{id}/onboarding/discover",
+            post(cloud::onboarding::discover),
+        )
+        .route(
+            "/orgs/{id}/onboarding/finish",
+            post(cloud::onboarding::finish),
+        )
         .route("/cloud/resource-types", get(cloud::control::types))
         .route(
             "/cloud/resource-types/{kind}/schema",

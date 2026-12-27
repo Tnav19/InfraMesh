@@ -44,20 +44,37 @@ def process(db, job, source):
                 errors["review"] = reason(exc)
     status = "ready" if not errors else ("failed" if inventory is None and billing is None else "partial")
     # Never erase a previously complete snapshot on an AWS or pagination error.
-    db.execute("""
+    outcome = {
+        "status": status,
+        "issues": sorted(errors),
+        "resources": len(inventory) if inventory is not None else None,
+        "billing_updated": billing is not None,
+    }
+    incomplete = inventory is None or billing is None
+    result = db.execute("""
         UPDATE cloud_connections SET status=%s,errors=%s,lease=NULL,
           authenticated=CASE WHEN %s THEN now() ELSE authenticated END,
           inventory=coalesce(%s,inventory), costs=coalesce(%s,costs),
           inventory_at=CASE WHEN %s THEN now() ELSE inventory_at END,
           costs_at=CASE WHEN %s THEN now() ELSE costs_at END,
           findings=coalesce(%s,findings),scanned_at=CASE WHEN %s THEN now() ELSE scanned_at END,
-          due=now()+interval '6 hours'
+          sync_history=jsonb_build_array(%s::jsonb || jsonb_build_object(
+              'started',attempted,'finished',now())) || (sync_history - 11),
+          sync_failures=CASE WHEN %s THEN least(sync_failures+1, 4) ELSE 0 END,
+          due=now()+CASE WHEN %s THEN
+              CASE sync_failures WHEN 0 THEN interval '5 minutes'
+                  WHEN 1 THEN interval '15 minutes' WHEN 2 THEN interval '1 hour'
+                  ELSE interval '6 hours' END
+              ELSE interval '6 hours' END
         WHERE id=%s AND lease=%s
         """,(status,Jsonb(errors),authenticated,
              Jsonb(inventory) if inventory is not None else None,
              Jsonb(billing) if billing is not None else None,
              inventory is not None,billing is not None,
-             Jsonb(findings) if findings is not None else None, findings is not None,job["id"],job["lease"]))
+             Jsonb(findings) if findings is not None else None, findings is not None,
+             Jsonb(outcome), incomplete, incomplete, job["id"],job["lease"]))
+    if not result.rowcount:
+        return
     print(job["provider"],"sync", job["id"], status, errors)
 
 
@@ -79,7 +96,7 @@ def _claim_due(db):
                   AND ((mock AND %s) OR (NOT mock AND %s AND authorized_by IS NOT NULL
                        AND authorized_at IS NOT NULL))
                   ORDER BY (SELECT max(prev.attempted) FROM cloud_connections prev WHERE prev.org_id=c.org_id) NULLS FIRST, due, id LIMIT 1 FOR UPDATE SKIP LOCKED)
-        RETURNING id,lease,role_arn,account,regions,external_id,provider,tenant_id,client_id,
+        RETURNING id,org_id,azure_onboarded,lease,role_arn,account,regions,external_id,provider,tenant_id,client_id,
           link_id,mock,project_number,service_account,workload_provider,
           ARRAY(SELECT p.id::text FROM projects p WHERE p.org_id=cloud_connections.org_id ORDER BY p.created_at,p.id) projects
         """,(os.environ["APP_ENV"],os.environ["APP_ENV"]!="production",
@@ -112,6 +129,7 @@ def monitor():
             with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
                 db.execute("SET ROLE inframesh_sync")
                 db.execute("SELECT sample_control(%s)", (os.environ["APP_ENV"],))
+                db.execute("DELETE FROM cloud_onboarding WHERE expires<=now()")
                 if db.execute("SELECT name=%s FROM runtime_environment", (os.environ["APP_ENV"],)).fetchone()[0]:
                     db.execute("DELETE FROM application_logs WHERE recorded < now()-interval '30 days'")
                     publish(db)

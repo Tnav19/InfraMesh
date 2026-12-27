@@ -12,6 +12,16 @@ export type Account = {
   external_id?: string;
   regions: string[];
   status: string;
+  next_sync: string | null;
+  retrying: boolean;
+  sync_history: {
+    started: string | null;
+    finished: string;
+    status: string;
+    resources: number | null;
+    billing_updated: boolean;
+    issues: string[];
+  }[];
   inventory_at: string | null;
   costs_at: string | null;
   count: number;

@@ -6,6 +6,8 @@ from .google import Google
 
 def connect(job):
     folder = ROOT/str(job["link_id"])
+    if job["provider"] == "Azure" and job.get("azure_onboarded"):
+        folder = ROOT.parent/"inframesh-azure"/str(job["org_id"])
     try:
         settings = json.loads((folder/"identity.json").read_text(encoding="utf-8-sig"))
     except FileNotFoundError:

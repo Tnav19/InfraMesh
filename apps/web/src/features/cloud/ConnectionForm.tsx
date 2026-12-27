@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -13,6 +14,23 @@ type Props = {
 };
 export function ConnectionForm({ org, accounts, busy, action }: Props) {
   const [source, setSource] = useState("AWS");
+  const [opening, setOpening] = useState("");
+  const [error, setError] = useState("");
+  async function connect(provider: string) {
+    setOpening(provider);
+    setError("");
+    try {
+      const { url } = await api<{ url: string }>(
+        `orgs/${org.id}/onboarding/start`,
+        "POST",
+        { provider },
+      );
+      window.location.assign(url);
+    } catch (e) {
+      setError((e as Error).message);
+      setOpening("");
+    }
+  }
   return (
     <Card className="panel min-w-0 gap-4 overflow-x-auto rounded-2xl border border-border bg-white p-4 shadow-xs ring-0 sm:p-6">
       <h2 className="mr-auto text-base font-semibold tracking-tight sm:text-lg">
@@ -25,6 +43,39 @@ export function ConnectionForm({ org, accounts, busy, action }: Props) {
           ? "Simulated data only. Sandbox sync never contacts cloud providers."
           : "Create a pending scope, configure its worker identity, then approve read-only access. Do not enter credentials."}
       </p>
+      {!org.sandbox && (
+        <section className="space-y-3 rounded-xl border bg-slate-50 p-4">
+          <div className="flex flex-wrap gap-3">
+            {["Azure", "AWS"].map((provider) => (
+              <Button
+                key={provider}
+                disabled={busy || !!opening}
+                onClick={() => connect(provider)}
+              >
+                {opening === provider
+                  ? "Redirecting…"
+                  : provider === "Azure"
+                    ? "Connect with Microsoft"
+                    : "Connect with AWS"}
+              </Button>
+            ))}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Microsoft will ask for consent to list subscriptions. For AWS,
+            review the read-only role, create the stack, then open
+            ReturnToInfraMesh under Outputs. Review the account here before
+            enabling sync.
+          </p>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <h3 className="text-sm font-medium">
+            Or configure a connection manually
+          </h3>
+        </section>
+      )}
       <form
         className="flex flex-wrap items-center gap-3"
         key={source}
